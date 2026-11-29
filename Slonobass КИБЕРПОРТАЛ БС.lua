@@ -5,6 +5,10 @@
 -- а когда состояние меняется, скрипт говорит об этом сам — неважно, нажали
 -- переключатель, кнопку в меню действий или приложение подключилось само.
 --
+-- Версия 1.3 — из обхода убран трафик (подпись и значения), а после
+-- включения ВПН называется выбранная категория или режим из панели выбора
+-- сервера («Автоматически», «Лучший сервер» и т. п.), а не страна.
+--
 -- Версия 1.2 — кнопка поддержки вверху экрана («Поддержать проект»,
 -- btn_coffee_tip) убрана из обхода свайпа совсем, а не только переименована.
 --
@@ -18,11 +22,11 @@
 local manifest = {
   id = 'cyberportal-vpn',
   name = 'Slonobass КИБЕРПОРТАЛ БС',
-  version = '1.2',
+  version = '1.3',
   author = 'magiyastraha',
   minApiVersion = 5,
   testedApiVersion = 5,
-  description = 'Один переключатель ВПН, который сам называет состояние и говорит о подключении и отключении. Убирает из обхода декоративные надписи, дублирующие элементы и кнопку поддержки вверху экрана, читает строки списка серверов целиком, называет пинг узла и вкладки по-русски.',
+  description = 'Один переключатель ВПН, который сам называет состояние и говорит о подключении и отключении. После подключения называет выбранную категорию или режим. Убирает из обхода декоративные надписи, дублирующие элементы, трафик и кнопку поддержки вверху экрана, читает строки списка серверов целиком, называет пинг узла и вкладки по-русски.',
   apps = { 'com.cybportal.bs' },
   permissions = { 'screen', 'actions', 'speech', 'input' },
   settings = {
@@ -47,6 +51,10 @@ local manifest = {
     { match = { text = 'УЗЕЛ' }, hide = true },
     { id = 'action_panel_label', hide = true },
     { match = { text = 'N' }, hide = true },
+
+    -- Трафик не нужен в обходе: убираем и подпись, и значения целиком.
+    { id = 'traffic_stats_text', hide = true },
+    { match = { textContains = 'Трафик' }, hide = true },
 
     -- Номера режимов выбора сервера: «01» перед названием ничего не добавляет.
     { match = { text = '01' }, hide = true },
@@ -130,7 +138,6 @@ local SERVER_NAME_ID = 'selected_server_name'
 local SERVER_COUNT_ID = 'selected_server_count'
 local PING_ID = 'exit_node_ping'
 local EXIT_HINT_ID = 'connection_instruction'
-local TRAFFIC_ID = 'traffic_stats_text'
 
 -- Состояние ВПН, последнее прочитанное с экрана: «Подключено», «Отключено»
 -- или что-то промежуточное вроде «Подключение». В onFocus искать нельзя —
@@ -231,59 +238,6 @@ local function looksLikeCode(value)
   return value:match('^[%u%d%.%-]+$') ~= nil
 end
 
-local SIZE_UNITS = {
-  B = 'байт', KB = 'килобайт', MB = 'мегабайт', GB = 'гигабайт', TB = 'терабайт',
-  ['Б'] = 'байт', ['КБ'] = 'килобайт', ['МБ'] = 'мегабайт', ['ГБ'] = 'гигабайт',
-  ['ТБ'] = 'терабайт',
-}
-
-local function humanSize(value)
-  local number, unit = value:match('^([%d%.,]+)%s*(%S+)$')
-  if not number then return value end
-  return number .. ' ' .. (SIZE_UNITS[unit] or unit)
-end
-
-local function humanSpeed(value)
-  local speed = value
-  speed = speed:gsub('Gbit/s', ' гигабит в секунду')
-  speed = speed:gsub('Mbit/s', ' мегабит в секунду')
-  speed = speed:gsub('kbit/s', ' килобит в секунду')
-  speed = speed:gsub('bit/s', ' бит в секунду')
-  speed = speed:gsub('B/s', ' байт в секунду')
-  speed = speed:gsub('%s+', ' ')
-  return trim(speed)
-end
-
-local function isZero(value)
-  return value:match('^0%f[%s%.,]') ~= nil
-end
-
-local function prettyTraffic(text)
-  if not text then return nil end
-  local downSpeed, downSize = text:match('↓%s*([^%(]-)%s*%(([^%)]*)%)')
-  local upSpeed, upSize = text:match('↑%s*([^%(]-)%s*%(([^%)]*)%)')
-  if not downSize and not upSize then return nil end
-
-  local parts = {}
-  if downSize then
-    local part = 'принято ' .. humanSize(trim(downSize))
-    local speed = trim(downSpeed)
-    if speed ~= '' and not isZero(speed) then
-      part = part .. ', скорость ' .. humanSpeed(speed)
-    end
-    parts[#parts + 1] = part
-  end
-  if upSize then
-    local part = 'отправлено ' .. humanSize(trim(upSize))
-    local speed = trim(upSpeed)
-    if speed ~= '' and not isZero(speed) then
-      part = part .. ', скорость ' .. humanSpeed(speed)
-    end
-    parts[#parts + 1] = part
-  end
-  return 'Трафик: ' .. table.concat(parts, '; ')
-end
-
 -- Состояние словами. Промежуточные надписи приложения тоже переводим: пока
 -- идёт подключение, полезно слышать, что оно идёт, а не молчание.
 local function msgFor(text)
@@ -327,8 +281,9 @@ local function announce(text)
   if not message or message == announced then return end
   announced = message
   if sf.settings.get('announce') == false then return end
-  if message == 'ВПН подключён' and country then
-    message = message .. ', ' .. country
+  -- После подключения называем выбранную категорию или режим, а не страну.
+  if message == 'ВПН подключён' and serverName and serverName ~= '' then
+    message = message .. ', ' .. serverName
   end
   sf.speak(message, { interrupt = false })
 end
@@ -482,12 +437,6 @@ sf.onFocus(function(item, text)
     return { speak = 'Страна: ' .. value }
   end
 
-  if hasId(item, TRAFFIC_ID) then
-    local speech = prettyTraffic(item.text)
-    if speech then return { speak = speech } end
-    return nil
-  end
-
   return nil
 end)
 
@@ -541,11 +490,10 @@ sf.onCommand('vpn-toggle', function()
 end)
 
 sf.onCommand('vpn-status', function()
-  local status = textOf(STATUS_ID)
-  if status then state = status end
+  refresh()
   local message = stateSpeech()
-  if message == 'ВПН подключён' and country then
-    message = message .. ', ' .. country
+  if message == 'ВПН подключён' and serverName and serverName ~= '' then
+    message = message .. ', ' .. serverName
   end
   sf.speak(message)
 end)
@@ -578,4 +526,4 @@ sf.onAppEnter(function(event)
   end, 1800)
 end)
 
-print('КИБЕРПОРТАЛ БС: доступный главный экран, версия 1.2 загружена')
+print('КИБЕРПОРТАЛ БС: доступный главный экран, версия 1.3 загружена')
