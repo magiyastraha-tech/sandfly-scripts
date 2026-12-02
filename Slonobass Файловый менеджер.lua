@@ -21,7 +21,7 @@
 local manifest = {
   id = 'filemanager-select',
   name = 'Slonobass Файловый менеджер',
-  version = '6.2',
+  version = '6.3',
   author = 'lawx',
   minApiVersion = 5,
   testedApiVersion = 5,
@@ -575,9 +575,13 @@ local function idHas(item, name)
   return type(id) == 'string' and id:find(name, 1, true) ~= nil
 end
 
--- Мы внутри папки, а не на главном экране: признак — кнопка «Перейти вверх»
--- или надпись о пустой папке. На главном экране их нет.
+-- Мы внутри папки, а не на главном экране. Главный экран — это сетка
+-- категорий (grid); в папке же список list и строки item_container. Кнопка
+-- «Перейти вверх» и надпись о пустой папке тоже признаки папки, но их может
+-- и не быть, поэтому одних их мало.
 local function inFolder()
+  if sf.screen.find({ id = 'list' }) then return true end
+  if sf.screen.find({ id = ROW_ID }) then return true end
   if sf.screen.find({ id = 'button_up' }) then return true end
   if sf.screen.find({ id = 'main_message' }) then return true end
   return false
@@ -640,12 +644,19 @@ local function placeFirstInFolder()
   end
 end
 
-sf.onWindowChange(function()
+-- После смены окна или содержимого пробуем сразу и ещё раз чуть позже:
+-- список папки иногда дорисовывается уже после первого сигнала.
+local function schedulePlaceFirst()
   placeFirstInFolder()
+  sf.setTimeout(function() placeFirstInFolder() end, 400)
+end
+
+sf.onWindowChange(function()
+  schedulePlaceFirst()
 end)
 
 sf.onContentChange(function()
-  placeFirstInFolder()
+  schedulePlaceFirst()
 end)
 
-print('Файловый менеджер: выбор файла и действия, авто-фокус на главном экране и в папках, версия 6.2 загружена')
+print('Файловый менеджер: выбор файла и действия, авто-фокус на главном экране и в папках, версия 6.3 загружена')
