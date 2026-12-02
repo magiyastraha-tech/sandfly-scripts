@@ -21,7 +21,7 @@
 local manifest = {
   id = 'filemanager-select',
   name = 'Slonobass Файловый менеджер',
-  version = '6.3',
+  version = '6.4',
   author = 'lawx',
   minApiVersion = 5,
   testedApiVersion = 5,
@@ -613,6 +613,21 @@ local function focusEmptyMessage()
   return true
 end
 
+-- Ключ текущей папки. Заголовок title называет том («Основная память») и не
+-- меняется между вложенными папками, поэтому берём последнюю метку пути в
+-- scroller (id button), а если её нет — заголовок title.
+local function folderKey()
+  local crumb = sf.screen.find({ id = 'button', inside = { id = 'scroller' } })
+  if crumb then
+    if type(crumb.text) == 'string' and crumb.text ~= '' then return crumb.text end
+    if type(crumb.contentDescription) == 'string' and crumb.contentDescription ~= '' then
+      return crumb.contentDescription
+    end
+  end
+  local titleItem = sf.screen.find({ id = 'title' })
+  return titleItem and titleItem.text
+end
+
 local function placeFirstInFolder()
   if sf.settings.get('focusFolder') == false then return end
   if not inFolder() then
@@ -620,9 +635,8 @@ local function placeFirstInFolder()
     return
   end
 
-  local titleItem = sf.screen.find({ id = 'title' })
-  local title = titleItem and titleItem.text
-  local action, backIndex = folderAction(title)
+  local key = folderKey()
+  local action, backIndex = folderAction(key)
 
   if action == 'back' then
     for j = #folderPath, (backIndex or 0) + 1, -1 do folderPath[j] = nil end
@@ -631,16 +645,19 @@ local function placeFirstInFolder()
   if action == 'same' then return end
 
   -- Вход в новую папку: пустая — надпись, иначе первый файл или папка.
-  -- Путь пополняем только после удачного перевода фокуса, чтобы переждать
+  -- Ключ пополняем только после удачного перевода фокуса, чтобы переждать
   -- момент, когда список ещё не отрисовался, и попробовать снова.
   if focusEmptyMessage() then
-    folderPath[#folderPath + 1] = title
+    folderPath[#folderPath + 1] = key
     return
   end
   local first = sf.screen.find({ id = ROW_ID })
   if first then
-    pcall(function() return first:focus() end)
-    folderPath[#folderPath + 1] = title
+    local focused = sf.screen.focused()
+    if not (focused == first) then
+      pcall(function() return first:focus() end)
+    end
+    folderPath[#folderPath + 1] = key
   end
 end
 
@@ -659,4 +676,4 @@ sf.onContentChange(function()
   schedulePlaceFirst()
 end)
 
-print('Файловый менеджер: выбор файла и действия, авто-фокус на главном экране и в папках, версия 6.3 загружена')
+print('Файловый менеджер: выбор файла и действия, авто-фокус на главном экране и в папках, версия 6.4 загружена')
