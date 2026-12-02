@@ -1,4 +1,8 @@
 -- Действия с письмом в штатной почте Samsung.
+--
+-- При открытии списка писем фокус встаёт на первое письмо, чтобы не искать
+-- его свайпами. В открытом письме и в диалогах фокус не трогает.
+--
 -- В меню действий каждого письма в списке добавляет пункт удаления. Работает
 -- так же, как руками: нажатие с удержанием на строке письма, затем кнопка
 -- «Удалить» на нижней панели. Если в списке осталось одно письмо, кнопка в
@@ -11,13 +15,25 @@
 local manifest = {
   id = 'samsung-email-delete-action',
   name = 'Slonobass Почта Samsung',
-  version = '1.2',
+  version = '1.3',
   author = 'Алёшка',
   minApiVersion = 1,
   testedApiVersion = 5,
-  description = 'В меню действий каждого письма в списке почты Samsung добавляет удаление. Скрипт сам удерживает строку письма касанием, чтобы открылась нижняя панель с кнопкой удаления, и нажимает её. Если в списке осталось одно письмо, пункт называется «Удалить всё», как и кнопка в самом приложении. Если на экране уже идёт режим выбора, скрипт не трогает чужие письма и говорит об этом.',
+  description = 'В меню действий каждого письма в списке почты Samsung добавляет удаление. Скрипт сам удерживает строку письма касанием, чтобы открылась нижняя панель с кнопкой удаления, и нажимает её. Если в списке осталось одно письмо, пункт называется «Удалить всё», как и кнопка в самом приложении. Если на экране уже идёт режим выбора, скрипт не трогает чужие письма и говорит об этом. При открытии списка писем ставит фокус на первое письмо (переключается в настройках).',
   apps = { 'com.samsung.android.email.provider' },
   permissions = { 'screen', 'actions', 'speech', 'input', 'system' },
+  settings = {
+    {
+      key = 'focusFirst',
+      type = 'switch',
+      title = 'Фокус на первое письмо',
+      summary = 'При открытии списка писем фокус встаёт на первое письмо',
+      default = true,
+    },
+  },
+  commands = {
+    { id = 'focus_first_message', title = 'Перейти к первому письму', menu = true },
+  },
 }
 
 -- Признак строки письма в дереве доступности: в тексте строки лежит служебный
@@ -241,3 +257,69 @@ sf.onActions(function(item)
     },
   }
 end)
+
+-- ── Авто-фокус на первое письмо ──
+
+local LIST_ACTIVITY = 'MessageListXL'
+
+-- Первое письмо списка: строка со служебным набором полей (ROW_MARKER). Так
+-- не попадём ни на заголовок группы, ни на панель.
+local function firstMessageRow()
+  local ok, rows = pcall(function()
+    return sf.screen.findAll({ textContains = ROW_MARKER }, 5)
+  end)
+  if not ok or type(rows) ~= 'table' then return nil end
+  for _, row in ipairs(rows) do
+    if row.visible and hasMarker(row) then return row end
+  end
+  for _, row in ipairs(rows) do
+    if hasMarker(row) then return row end
+  end
+  return nil
+end
+
+local function placeFirstMessage(force)
+  if sf.settings.get('focusFirst') == false then return end
+
+  -- Только в списке писем. В открытом письме, настройках и диалогах activity
+  -- другая, и фокус не трогаем. Пока activity неизвестен, полагаемся на то,
+  -- что письма в списке есть.
+  local app = sf.app()
+  local activity = app and app.activity
+  if activity and not activity:find(LIST_ACTIVITY, 1, true) then return end
+
+  local row = firstMessageRow()
+  if not row then return end
+
+  if not force then
+    local focused = sf.screen.focused()
+    if focused and messageRow(focused) then return end
+  end
+
+  pcall(function() return row:focus() end)
+end
+
+local function onMessageRow()
+  local focused = sf.screen.focused()
+  return focused ~= nil and messageRow(focused) ~= nil
+end
+
+-- Список дорисовывается не сразу: пробуем несколько раз, пока фокус не встанет
+-- на письмо. Как только он там, повторы прекращаются.
+local attempt
+attempt = function(remaining, force)
+  placeFirstMessage(force)
+  if remaining > 0 and not onMessageRow() then
+    sf.setTimeout(function() attempt(remaining - 1, false) end, 500)
+  end
+end
+
+sf.onAppEnter(function()
+  attempt(3, true)
+end)
+
+sf.onCommand('focus_first_message', function()
+  placeFirstMessage(true)
+end)
+
+print('Почта Samsung: удаление письма и авто-фокус на первое письмо, версия 1.3 загружена')
