@@ -1,5 +1,8 @@
 -- Файловый менеджер + (com.alphainventor.filemanager): выбор файла и действия.
 --
+-- При открытии главного экрана фокус встаёт на «Основная память», чтобы не
+-- искать её свайпами. Внутри папок и в диалогах фокус не трогает.
+--
 -- Кнопка выбора рядом с каждой строкой списка убрана из обхода свайпами: на
 -- каждом файле это была лишняя остановка. В меню действий строки добавлены
 -- свои пункты, и они стоят выше действий приложения.
@@ -16,11 +19,11 @@
 local manifest = {
   id = 'filemanager-select',
   name = 'Slonobass Файловый менеджер',
-  version = '6.0',
+  version = '6.1',
   author = 'lawx',
   minApiVersion = 5,
   testedApiVersion = 5,
-  description = 'Убирает кнопку выбора из обхода свайпами. В меню действий файла и папки добавляет «Выбрать», «Копировать», «Переместить», «Удалить», «Переименовать», «Поделиться» и «Сжатие», а для архивов вместо «Сжатие» — «Извлечение». Выделяет строку кнопкой выбора и нажимает нужную кнопку нижней панели; «Поделиться», «Сжатие» и «Извлечение» открывают меню «Ещё» и выбирают пункт в нём.',
+  description = 'Убирает кнопку выбора из обхода свайпами. В меню действий файла и папки добавляет «Выбрать», «Копировать», «Переместить», «Удалить», «Переименовать», «Поделиться» и «Сжатие», а для архивов вместо «Сжатие» — «Извлечение». Выделяет строку кнопкой выбора и нажимает нужную кнопку нижней панели; «Поделиться», «Сжатие» и «Извлечение» открывают меню «Ещё» и выбирают пункт в нём. При открытии главного экрана ставит фокус на «Основная память» (переключается в настройках).',
   apps = { 'com.alphainventor.filemanager' },
   permissions = { 'screen', 'actions', 'speech', 'input' },
   rules = {
@@ -28,6 +31,18 @@ local manifest = {
       match = { id = 'icon_container', inside = { id = 'item_container' } },
       hide = true,
     },
+  },
+  settings = {
+    {
+      key = 'focusHome',
+      type = 'switch',
+      title = 'Фокус на «Основная память»',
+      summary = 'При открытии приложения фокус встаёт на первый элемент главного экрана',
+      default = true,
+    },
+  },
+  commands = {
+    { id = 'focus_home', title = 'Перейти к «Основная память»', menu = true },
   },
 }
 
@@ -475,3 +490,73 @@ sf.onActions(function(item)
     archiveAction,
   }
 end)
+
+-- ── Авто-фокус на «Основная память» ──
+
+-- Фокус внутри сетки главного экрана: если он уже там, пользователь успел
+-- свайпнуть, и отбирать фокус нельзя.
+local function isInGrid(item)
+  local current = item
+  for _ = 1, 12 do
+    if not current then return false end
+    local id = current.id
+    if type(id) == 'string' and id:find('grid', 1, true) then return true end
+    local ok, parent = pcall(function() return current:parent() end)
+    if not ok then return false end
+    current = parent
+  end
+  return false
+end
+
+-- Первый элемент главного экрана. Строка узнаётся по подписи name «Основная
+-- память»; фокусируем её контейнер, потому что сам TextView фокус не берёт.
+local function findHomeItem()
+  local label = sf.screen.find({ id = 'name', text = 'Основная память', inside = { id = 'grid' } })
+  if not label then
+    label = sf.screen.find({ id = 'name', text = 'Основная память' })
+  end
+  if label then
+    local ok, parent = pcall(function() return label:parent() end)
+    if ok and parent then return parent end
+    return label
+  end
+  return sf.screen.find({
+    className = 'LinearLayout',
+    clickable = true,
+    inside = { id = 'grid' },
+    has = { id = 'name', text = 'Основная память' },
+  })
+end
+
+-- Ставит фокус только на главном экране (MainActivity): внутри папок и в
+-- диалогах не трогает. force = true — вход в приложение или команда.
+local function placeHome(force)
+  if sf.settings.get('focusHome') == false then return end
+
+  local app = sf.app()
+  local activity = app and app.activity
+  if activity and not activity:find('MainActivity', 1, true) then return end
+
+  local item = findHomeItem()
+  if not item then return end
+
+  if not force then
+    local focused = sf.screen.focused()
+    if focused and isInGrid(focused) then return end
+  end
+
+  pcall(function() return item:focus() end)
+end
+
+sf.onAppEnter(function()
+  -- Экран после входа дорисовывается не сразу: первая попытка безусловная,
+  -- вторая — добор, если фокус ещё не оказался в сетке.
+  sf.setTimeout(function() placeHome(true) end, 600)
+  sf.setTimeout(function() placeHome(false) end, 1400)
+end)
+
+sf.onCommand('focus_home', function()
+  placeHome(true)
+end)
+
+print('Файловый менеджер: выбор файла и действия, авто-фокус на «Основная память», версия 6.1 загружена')
