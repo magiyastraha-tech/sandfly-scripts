@@ -21,7 +21,7 @@
 local manifest = {
   id = 'filemanager-select',
   name = 'Slonobass Файловый менеджер',
-  version = '6.4',
+  version = '6.5',
   author = 'lawx',
   minApiVersion = 5,
   testedApiVersion = 5,
@@ -613,12 +613,13 @@ local function focusEmptyMessage()
   return true
 end
 
--- Ключ текущей папки. Заголовок title называет том («Основная память») и не
--- меняется между вложенными папками, поэтому берём последнюю метку пути в
--- scroller (id button), а если её нет — заголовок title.
+-- Ключ текущей папки. В пути (scroller) несколько меток, текущая — последняя.
+-- Заголовок title называет том («Основная память») и между вложенными папками
+-- не меняется, поэтому он только запасной вариант.
 local function folderKey()
-  local crumb = sf.screen.find({ id = 'button', inside = { id = 'scroller' } })
-  if crumb then
+  local crumbs = sf.screen.findAll({ id = 'button', inside = { id = 'scroller' } }, 20)
+  if crumbs and #crumbs > 0 then
+    local crumb = crumbs[#crumbs]
     if type(crumb.text) == 'string' and crumb.text ~= '' then return crumb.text end
     if type(crumb.contentDescription) == 'string' and crumb.contentDescription ~= '' then
       return crumb.contentDescription
@@ -662,10 +663,17 @@ local function placeFirstInFolder()
 end
 
 -- После смены окна или содержимого пробуем сразу и ещё раз чуть позже:
--- список папки иногда дорисовывается уже после первого сигнала.
+-- путь и список папки иногда обновляются уже после первого сигнала. Таймер
+-- один на серию изменений, чтобы не копить повторы.
+local retryTimer = nil
+
 local function schedulePlaceFirst()
   placeFirstInFolder()
-  sf.setTimeout(function() placeFirstInFolder() end, 400)
+  if retryTimer then return end
+  retryTimer = sf.setTimeout(function()
+    retryTimer = nil
+    placeFirstInFolder()
+  end, 600)
 end
 
 sf.onWindowChange(function()
@@ -676,4 +684,4 @@ sf.onContentChange(function()
   schedulePlaceFirst()
 end)
 
-print('Файловый менеджер: выбор файла и действия, авто-фокус на главном экране и в папках, версия 6.4 загружена')
+print('Файловый менеджер: выбор файла и действия, авто-фокус на главном экране и в папках, версия 6.5 загружена')
