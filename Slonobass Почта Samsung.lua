@@ -15,7 +15,7 @@
 local manifest = {
   id = 'samsung-email-delete-action',
   name = 'Slonobass Почта Samsung',
-  version = '1.3',
+  version = '1.4',
   author = 'Алёшка',
   minApiVersion = 1,
   testedApiVersion = 5,
@@ -278,6 +278,58 @@ local function firstMessageRow()
   return nil
 end
 
+-- Надписи пустого списка. Точные тексты — русский и английский, ниже — по
+-- части текста на случай другой локали.
+local EMPTY_TEXTS = {
+  'Нет сообщений электронной почты',
+  'No email messages',
+}
+
+-- Если писем нет, приложение показывает надпись. Фокусируем её контейнер:
+-- сам TextView фокус обычно не берёт.
+local function findEmptyNotice()
+  local label = nil
+  for _, text in ipairs(EMPTY_TEXTS) do
+    local ok, item = pcall(function() return sf.screen.find({ text = text }) end)
+    if ok and item then label = item; break end
+  end
+  if not label then
+    local ok, items = pcall(function()
+      return sf.screen.findAll({ textContains = 'Нет сообщений' }, 3)
+    end)
+    if ok and type(items) == 'table' then
+      for _, item in ipairs(items) do
+        if item.visible then label = item; break end
+      end
+    end
+  end
+  if not label then return nil end
+
+  -- Поднимаемся к контейнеру; если он не фокусируемый, идём выше.
+  local immediate = nil
+  local node = label
+  for _ = 1, 4 do
+    local ok, parent = pcall(function() return node:parent() end)
+    if not ok or not parent then break end
+    if not immediate then immediate = parent end
+    if parent.focusable then return parent end
+    node = parent
+  end
+  return immediate or label
+end
+
+local function onEmptyNotice()
+  local focused = sf.screen.focused()
+  if not focused then return false end
+  for _, text in ipairs(EMPTY_TEXTS) do
+    if focused.text == text then return true end
+  end
+  local ok, found = pcall(function()
+    return focused:find({ textContains = 'Нет сообщений' })
+  end)
+  return ok and found ~= nil
+end
+
 local function placeFirstMessage(force)
   if sf.settings.get('focusFirst') == false then return end
 
@@ -289,14 +341,23 @@ local function placeFirstMessage(force)
   if activity and not activity:find(LIST_ACTIVITY, 1, true) then return end
 
   local row = firstMessageRow()
-  if not row then return end
-
-  if not force then
-    local focused = sf.screen.focused()
-    if focused and messageRow(focused) then return end
+  if row then
+    if not force then
+      local focused = sf.screen.focused()
+      if focused and messageRow(focused) then return end
+    end
+    pcall(function() return row:focus() end)
+    return
   end
 
-  pcall(function() return row:focus() end)
+  -- Писем нет: ставим фокус на надпись «Нет сообщений электронной почты».
+  local notice = findEmptyNotice()
+  if not notice then return end
+  if not force then
+    local focused = sf.screen.focused()
+    if focused and focused == notice then return end
+  end
+  pcall(function() return notice:focus() end)
 end
 
 local function onMessageRow()
@@ -309,7 +370,7 @@ end
 local attempt
 attempt = function(remaining, force)
   placeFirstMessage(force)
-  if remaining > 0 and not onMessageRow() then
+  if remaining > 0 and not (onMessageRow() or onEmptyNotice()) then
     sf.setTimeout(function() attempt(remaining - 1, false) end, 500)
   end
 end
@@ -322,4 +383,4 @@ sf.onCommand('focus_first_message', function()
   placeFirstMessage(true)
 end)
 
-print('Почта Samsung: удаление письма и авто-фокус на первое письмо, версия 1.3 загружена')
+print('Почта Samsung: удаление письма, авто-фокус на первое письмо или надпись «Нет сообщений», версия 1.4 загружена')
