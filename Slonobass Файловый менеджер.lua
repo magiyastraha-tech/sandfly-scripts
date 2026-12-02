@@ -1,7 +1,9 @@
 -- Файловый менеджер + (com.alphainventor.filemanager): выбор файла и действия.
 --
--- При открытии главного экрана фокус встаёт на «Основная память», чтобы не
--- искать её свайпами. Внутри папок и в диалогах фокус не трогает.
+-- При открытии главного экрана фокус встаёт на «Основная память». Внутри
+-- папки фокус встаёт на первый файл или папку, а в пустой — на надпись
+-- «Пустая папка». При возврате назад фокус не переводится: он остаётся на
+-- той папке, откуда вышли.
 --
 -- Кнопка выбора рядом с каждой строкой списка убрана из обхода свайпами: на
 -- каждом файле это была лишняя остановка. В меню действий строки добавлены
@@ -19,11 +21,11 @@
 local manifest = {
   id = 'filemanager-select',
   name = 'Slonobass Файловый менеджер',
-  version = '6.1',
+  version = '6.2',
   author = 'lawx',
   minApiVersion = 5,
   testedApiVersion = 5,
-  description = 'Убирает кнопку выбора из обхода свайпами. В меню действий файла и папки добавляет «Выбрать», «Копировать», «Переместить», «Удалить», «Переименовать», «Поделиться» и «Сжатие», а для архивов вместо «Сжатие» — «Извлечение». Выделяет строку кнопкой выбора и нажимает нужную кнопку нижней панели; «Поделиться», «Сжатие» и «Извлечение» открывают меню «Ещё» и выбирают пункт в нём. При открытии главного экрана ставит фокус на «Основная память» (переключается в настройках).',
+  description = 'Убирает кнопку выбора из обхода свайпами. В меню действий файла и папки добавляет «Выбрать», «Копировать», «Переместить», «Удалить», «Переименовать», «Поделиться» и «Сжатие», а для архивов вместо «Сжатие» — «Извлечение». Выделяет строку кнопкой выбора и нажимает нужную кнопку нижней панели; «Поделиться», «Сжатие» и «Извлечение» открывают меню «Ещё» и выбирают пункт в нём. При открытии главного экрана ставит фокус на «Основная память», при входе в папку — на первый файл или папку, а в пустой папке — на надпись «Пустая папка» (всё переключается в настройках).',
   apps = { 'com.alphainventor.filemanager' },
   permissions = { 'screen', 'actions', 'speech', 'input' },
   rules = {
@@ -38,6 +40,13 @@ local manifest = {
       type = 'switch',
       title = 'Фокус на «Основная память»',
       summary = 'При открытии приложения фокус встаёт на первый элемент главного экрана',
+      default = true,
+    },
+    {
+      key = 'focusFolder',
+      type = 'switch',
+      title = 'Фокус в папке',
+      summary = 'При входе в папку фокус встаёт на первый файл или папку, а в пустой — на надпись «Пустая папка»',
       default = true,
     },
   },
@@ -559,4 +568,84 @@ sf.onCommand('focus_home', function()
   placeHome(true)
 end)
 
-print('Файловый менеджер: выбор файла и действия, авто-фокус на «Основная память», версия 6.1 загружена')
+-- ── Авто-фокус в папках ──
+
+local function idHas(item, name)
+  local id = item and item.id
+  return type(id) == 'string' and id:find(name, 1, true) ~= nil
+end
+
+-- Мы внутри папки, а не на главном экране: признак — кнопка «Перейти вверх»
+-- или надпись о пустой папке. На главном экране их нет.
+local function inFolder()
+  if sf.screen.find({ id = 'button_up' }) then return true end
+  if sf.screen.find({ id = 'main_message' }) then return true end
+  return false
+end
+
+-- Путь по папкам. По нему отличаем вход (вперёд) от возврата (назад): при
+-- возврате фокус не трогаем, он остаётся на папке, из которой вышли.
+local folderPath = {}
+
+local function folderAction(title)
+  if not title then return 'same' end
+  local top = folderPath[#folderPath]
+  if top == title then return 'same' end
+  for i = #folderPath, 1, -1 do
+    if folderPath[i] == title then return 'back', i end
+  end
+  return 'enter'
+end
+
+-- В пустой папке фокус ставим на надпись «Пустая папка». Возвращает true,
+-- если такая надпись есть на экране.
+local function focusEmptyMessage()
+  local empty = sf.screen.find({ id = 'main_message', visible = true })
+  if not empty then return false end
+  local focused = sf.screen.focused()
+  if not idHas(focused, 'main_message') then
+    pcall(function() return empty:focus() end)
+  end
+  return true
+end
+
+local function placeFirstInFolder()
+  if sf.settings.get('focusFolder') == false then return end
+  if not inFolder() then
+    folderPath = {}
+    return
+  end
+
+  local titleItem = sf.screen.find({ id = 'title' })
+  local title = titleItem and titleItem.text
+  local action, backIndex = folderAction(title)
+
+  if action == 'back' then
+    for j = #folderPath, (backIndex or 0) + 1, -1 do folderPath[j] = nil end
+    return
+  end
+  if action == 'same' then return end
+
+  -- Вход в новую папку: пустая — надпись, иначе первый файл или папка.
+  -- Путь пополняем только после удачного перевода фокуса, чтобы переждать
+  -- момент, когда список ещё не отрисовался, и попробовать снова.
+  if focusEmptyMessage() then
+    folderPath[#folderPath + 1] = title
+    return
+  end
+  local first = sf.screen.find({ id = ROW_ID })
+  if first then
+    pcall(function() return first:focus() end)
+    folderPath[#folderPath + 1] = title
+  end
+end
+
+sf.onWindowChange(function()
+  placeFirstInFolder()
+end)
+
+sf.onContentChange(function()
+  placeFirstInFolder()
+end)
+
+print('Файловый менеджер: выбор файла и действия, авто-фокус на главном экране и в папках, версия 6.2 загружена')
