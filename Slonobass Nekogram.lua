@@ -126,23 +126,23 @@ local manifest = {
   apps = { 'tw.nekomimi.nekogram' },
   permissions = { 'screen', 'speech', 'actions', 'input' },
   commands = {
-    { id = 'focus_chats', title = 'Перейти к списку чатов', menu = true },
+    { id = 'focus_chats', title = 'Перейти к списку чатов' },
     {
       id = 'focus_unread',
       title = 'Перейти к непрочитанным или началу обсуждения',
-      menu = true,
+      
     },
     {
       id = 'voice_toggle',
       title = 'Голосовое: записать или отправить',
       gesture = 'twoFingerDoubleTap',
-      menu = true,
+      
     },
     {
       id = 'chat_status',
       title = 'Статус контакта',
       gesture = 'threeFingerTapAndHold',
-      menu = true,
+      
     },
   },
   settings = {

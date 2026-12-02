@@ -12,8 +12,8 @@ local manifest = {
     { key = 'copy', type = 'switch', title = 'Копировать перевод в буфер обмена', default = true },
   },
   commands = {
-    { id = 'translate', title = 'Перевести текст на выбранный язык', menu = true },
-    { id = 'check', title = 'Проверка экрана', menu = true },
+    { id = 'translate', title = 'Перевести текст на выбранный язык' },
+    { id = 'check', title = 'Проверка экрана' },
   },
 }
 

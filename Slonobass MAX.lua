@@ -28,7 +28,7 @@ local manifest = {
   apps = { 'ru.oneme.app' },
   permissions = { 'screen', 'speech', 'input', 'actions' },
   commands = {
-    { id = 'focus_first_chat', title = 'Перейти к первому чату', menu = true },
+    { id = 'focus_first_chat', title = 'Перейти к первому чату' },
   },
   settings = {
     {

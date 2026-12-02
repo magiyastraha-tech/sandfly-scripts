@@ -24,7 +24,7 @@ local manifest = {
   apps = { 'dk.bearware.gui' },
   permissions = { 'screen', 'speech', 'input', 'actions' },
   commands = {
-    { id = 'focus_first_server', title = 'Перейти к первому серверу', menu = true },
+    { id = 'focus_first_server', title = 'Перейти к первому серверу' },
   },
   settings = {
     {

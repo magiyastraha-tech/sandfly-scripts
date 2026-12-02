@@ -13,7 +13,7 @@ local manifest = {
   apps = { 'io.ymusic.android' },
   permissions = { 'screen', 'speech', 'input', 'actions' },
   commands = {
-    { id = 'focus_new', title = 'Перейти к разделу «Новые»', menu = true },
+    { id = 'focus_new', title = 'Перейти к разделу «Новые»' },
   },
   settings = {
     {

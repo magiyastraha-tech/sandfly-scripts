@@ -79,10 +79,10 @@ local manifest = {
     { id = 'tab_second', label = 'Вкладка Настройки', role = 'button' },
   },
   commands = {
-    { id = 'vpn-toggle', title = 'ВПН: подключить или отключить', menu = true },
-    { id = 'vpn-status', title = 'ВПН: сообщить состояние', menu = true },
-    { id = 'vpn-servers', title = 'ВПН: перейти к списку серверов', menu = true },
-    { id = 'vpn-refresh-sub', title = 'Подписка: обновить', menu = true },
+    { id = 'vpn-toggle', title = 'ВПН: подключить или отключить' },
+    { id = 'vpn-status', title = 'ВПН: сообщить состояние' },
+    { id = 'vpn-servers', title = 'ВПН: перейти к списку серверов' },
+    { id = 'vpn-refresh-sub', title = 'Подписка: обновить' },
   },
   navigation = {
     { title = 'ВПН: переключатель', id = 'btn_switch' },

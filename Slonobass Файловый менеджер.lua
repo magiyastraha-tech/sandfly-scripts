@@ -51,7 +51,7 @@ local manifest = {
     },
   },
   commands = {
-    { id = 'focus_home', title = 'Перейти к «Основная память»', menu = true },
+    { id = 'focus_home', title = 'Перейти к «Основная память»' },
   },
 }
 

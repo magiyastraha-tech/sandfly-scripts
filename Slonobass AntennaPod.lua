@@ -37,7 +37,7 @@ local manifest = {
   apps = { 'de.danoeh.antennapod' },
   permissions = { 'screen', 'speech', 'input', 'actions' },
   commands = {
-    { id = 'focus_first_episode', title = 'Перейти к первому выпуску', menu = true },
+    { id = 'focus_first_episode', title = 'Перейти к первому выпуску' },
   },
   settings = {
     {

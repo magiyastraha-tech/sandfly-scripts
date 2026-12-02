@@ -117,9 +117,9 @@ local manifest = {
     { match = { contentDescription = 'Настройки', inside = { id = 'land_nav_settings' } }, hide = true },
   },
   commands = {
-    { id = 'vpn-toggle', title = 'ВПН: включить или отключить', menu = true },
-    { id = 'vpn-status', title = 'ВПН: сообщить состояние', menu = true },
-    { id = 'vpn-server', title = 'ВПН: перейти к выбору сервера', menu = true },
+    { id = 'vpn-toggle', title = 'ВПН: включить или отключить' },
+    { id = 'vpn-status', title = 'ВПН: сообщить состояние' },
+    { id = 'vpn-server', title = 'ВПН: перейти к выбору сервера' },
   },
   navigation = {
     { title = 'ВПН: переключатель', id = 'vpn_toggle' },

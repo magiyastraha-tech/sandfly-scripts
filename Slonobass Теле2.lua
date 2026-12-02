@@ -72,8 +72,8 @@ local manifest = {
     { match = { inside = { id = 'navbarHolder' }, textContains = 'Программа лояльности' }, speak = 'Программа лояльности' },
   },
   commands = {
-    { id = 'summary', title = 'Сводка по счёту', keys = 'sf+s', menu = true },
-    { id = 'focus_phone', title = 'Перейти к блоку с номером', menu = true },
+    { id = 'summary', title = 'Сводка по счёту', keys = 'sf+s' },
+    { id = 'focus_phone', title = 'Перейти к блоку с номером' },
   },
 }
 

@@ -16,7 +16,7 @@ local manifest = {
   apps = { 'com.android.vending' },
   permissions = { 'screen', 'actions', 'speech', 'input' },
   commands = {
-    { id = 'focus_updates', title = 'Перейти к обновлениям', menu = true },
+    { id = 'focus_updates', title = 'Перейти к обновлениям' },
   },
   settings = {
     {

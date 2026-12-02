@@ -32,7 +32,7 @@ local manifest = {
     },
   },
   commands = {
-    { id = 'focus_first_message', title = 'Перейти к первому письму', menu = true },
+    { id = 'focus_first_message', title = 'Перейти к первому письму' },
   },
 }
 
