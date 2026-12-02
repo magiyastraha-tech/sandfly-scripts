@@ -29,7 +29,7 @@
 local manifest = {
   id = 'wam.antennapod-first-episode',
   name = 'Slonobass AntennaPod',
-  version = '1.3',
+  version = '1.4',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 5,

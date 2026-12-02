@@ -118,7 +118,7 @@
 local manifest = {
   id = 'wam.nekogram-actions',
   name = 'Slonobass Nekogram',
-  version = '1.18',
+  version = '1.19',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 5,

@@ -20,7 +20,7 @@
 local manifest = {
   id = 'wam.max-actions',
   name = 'Slonobass MAX',
-  version = '1.0',
+  version = '1.1',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 5,

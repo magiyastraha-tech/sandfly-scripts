@@ -16,7 +16,7 @@
 local manifest = {
   id = 'wam.teamtalk-first-server',
   name = 'Slonobass TeamTalk',
-  version = '1.0',
+  version = '1.1',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 5,

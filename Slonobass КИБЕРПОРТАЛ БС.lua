@@ -22,7 +22,7 @@
 local manifest = {
   id = 'cyberportal-vpn',
   name = 'Slonobass КИБЕРПОРТАЛ БС',
-  version = '1.3',
+  version = '1.4',
   author = 'magiyastraha',
   minApiVersion = 5,
   testedApiVersion = 5,

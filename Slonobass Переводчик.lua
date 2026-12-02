@@ -1,7 +1,7 @@
 local manifest = {
   id = 'wam.translator',
   name = 'Slonobass Переводчик',
-  version = '2.5',
+  version = '2.6',
   author = 'Slonobass',
   minApiVersion = 4,
   testedApiVersion = 4,

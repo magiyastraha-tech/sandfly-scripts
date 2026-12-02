@@ -21,7 +21,7 @@
 local manifest = {
   id = 'filemanager-select',
   name = 'Slonobass Файловый менеджер',
-  version = '6.5',
+  version = '6.6',
   author = 'lawx',
   minApiVersion = 5,
   testedApiVersion = 5,

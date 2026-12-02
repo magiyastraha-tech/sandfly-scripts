@@ -13,7 +13,7 @@
 local manifest = {
   id = 'v2raytun-vpn',
   name = 'Slonobass v2RayTun',
-  version = '1.0',
+  version = '1.1',
   author = 'magiyastraha',
   minApiVersion = 5,
   testedApiVersion = 5,

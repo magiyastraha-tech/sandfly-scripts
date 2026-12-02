@@ -15,7 +15,7 @@
 local manifest = {
   id = 'samsung-email-delete-action',
   name = 'Slonobass Почта Samsung',
-  version = '1.4',
+  version = '1.5',
   author = 'Алёшка',
   minApiVersion = 1,
   testedApiVersion = 5,
