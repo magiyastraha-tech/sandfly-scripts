@@ -10,13 +10,25 @@
 local manifest = {
   id = 'wam.samsung-call-log-actions',
   name = 'Slonobass Телефон Samsung',
-  version = '1.3',
+  version = '1.4',
   author = 'Алёшка',
-  minApiVersion = 1,
+  minApiVersion = 2,
   testedApiVersion = 2,
-  description = 'В меню действий каждой строки журнала вызовов и каждой строки вкладки «Контакты» добавляет пункты. В журнале: позвонить, сведения, добавить контакт, сообщение, видеовызов и воспроизвести запись. В контактах: позвонить, сообщение, видеовызов и сведения. Свёрнутую строку скрипт сначала разворачивает сам, развёрнутую не трогает, поэтому действия работают в обоих состояниях. Развёрнутую строку при чтении помечает словами «Строка развёрнута», в контактах — «Контакт развёрнут». Если запись вызова не велась, говорит об этом отдельно.',
+  description = 'В меню действий каждой строки журнала вызовов и каждой строки вкладки «Контакты» добавляет пункты. В журнале: позвонить, сведения, добавить контакт, сообщение, видеовызов и воспроизвести запись. В контактах: позвонить, сообщение, видеовызов и сведения. Свёрнутую строку скрипт сначала разворачивает сам, развёрнутую не трогает, поэтому действия работают в обоих состояниях. Развёрнутую строку при чтении помечает словами «Строка развёрнута», в контактах — «Контакт развёрнут». Если запись вызова не велась, говорит об этом отдельно. При открытии журнала вызовов или вкладки «Контакты» фокус встаёт на первую строку списка. В настройках — переключатель «Фокус на первый элемент списка», в командах — ручной переход к первой строке.',
   apps = { 'com.samsung.android.dialer' },
   permissions = { 'screen', 'actions', 'speech', 'input' },
+  commands = {
+    { id = 'focus_first', title = 'Перейти к первому элементу списка' },
+  },
+  settings = {
+    {
+      key = 'focusFirst',
+      type = 'switch',
+      title = 'Фокус на первый элемент списка',
+      summary = 'При открытии журнала вызовов или вкладки «Контакты» фокус встаёт на первую строку',
+      default = true,
+    },
+  },
 }
 
 -- Номера стандартных действий доступности: ACTION_EXPAND и ACTION_COLLAPSE.
@@ -472,3 +484,140 @@ sf.onFocus(function(item, text)
   end
   return { speak = kind.expandedText }
 end)
+
+-- ── Автофокус на первый элемент списка ──
+-- Один скрипт на два списка: журнал вызовов и вкладку «Контакты». Оба
+-- строятся из строк с известными id, поэтому первый элемент — верхняя
+-- видимая строка с таким id. Строки невидимой вкладки тоже остаются в
+-- дереве, поэтому скрытые отбрасываются по visible.
+
+local FOCUS_TRIES = 3
+local FOCUS_STEP = 300
+
+local function firstRow()
+  local best, bestTop
+  for _, kind in ipairs(KINDS) do
+    local ok, rows = pcall(function() return sf.screen.findAll({ id = kind.rowId }, 40) end)
+    if ok and type(rows) == 'table' then
+      for _, row in ipairs(rows) do
+        local top = row.bounds and row.bounds.top
+        if row.visible ~= false and top and (bestTop == nil or top < bestTop) then
+          best, bestTop = row, top
+        end
+      end
+    end
+  end
+  return best
+end
+
+-- Ближайшая к элементу строка списка: фокус может стоять и на строке,
+-- и на её внутреннем тексте.
+local function rowOf(node)
+  for _ = 1, 15 do
+    if not node then return nil end
+    if kindFor(node) then return node end
+    node = node:parent()
+  end
+  return nil
+end
+
+local function onFirstRow()
+  local row = rowOf(sf.screen.focused())
+  if not row or row.visible == false then return false end
+  local first = firstRow()
+  if not first then return false end
+  local rowTop = row.bounds and row.bounds.top
+  local firstTop = first.bounds and first.bounds.top
+  return rowTop ~= nil and firstTop ~= nil and math.abs(rowTop - firstTop) <= 2
+end
+
+-- Ручная команда: переводим фокус на первую строку всегда, даже если он
+-- уже стоит в списке.
+local function placeFocus()
+  for _ = 1, FOCUS_TRIES do
+    local first = firstRow()
+    if not first then return false end
+    pcall(function() first:focus() end)
+    sf.sleep(FOCUS_STEP)
+    if onFirstRow() then return true end
+  end
+  return false
+end
+
+-- Какой список сейчас открыт: журнал вызовов или «Контакты». Вкладки живут
+-- в одном окне, поэтому смену списка ловим по смене вида верхней строки, а
+-- не по смене окна. В пределах одного списка фокус не трогаем: человек может
+-- листать или искать.
+local lastKindId = nil
+local running = false
+
+local function kindIdOf(item)
+  local kind = item and kindFor(item)
+  return kind and kind.rowId or nil
+end
+
+local function runFocus()
+  local first = firstRow()
+  if not first then return end
+  local kindId = kindIdOf(first)
+  if kindId == lastKindId then return end
+  if onFirstRow() then
+    lastKindId = kindId
+    return
+  end
+  -- Приложение могло само поставить фокус на строку нового списка — тогда
+  -- не спорим с ним. Старая строка скрытой вкладки сюда не попадает:
+  -- у неё visible = false.
+  local curRow = rowOf(sf.screen.focused())
+  if curRow and curRow.visible ~= false and kindIdOf(curRow) == kindId then
+    lastKindId = kindId
+    return
+  end
+  for _ = 1, FOCUS_TRIES do
+    first = firstRow()
+    if not first then return end
+    pcall(function() first:focus() end)
+    sf.sleep(FOCUS_STEP)
+    if onFirstRow() then
+      lastKindId = kindId
+      return
+    end
+  end
+  -- Не вышло — lastKindId не трогаем, чтобы повторить на следующем
+  -- изменении содержимого: список мог ещё не дорисоваться.
+end
+
+local function autoFocus()
+  if sf.settings.get('focusFirst') == false then return end
+  if running then return end
+  running = true
+  sf.run(function()
+    local ok, err = pcall(runFocus)
+    running = false
+    if not ok then
+      print('Телефон Samsung: ошибка фокуса: ' .. tostring(err))
+    end
+  end)
+end
+
+sf.onAppEnter(function()
+  sf.setTimeout(autoFocus, 400)
+end)
+
+sf.onWindowChange(function()
+  autoFocus()
+end)
+
+-- Список дорисовывается позже окна и меняется при переключении вкладок:
+-- каждое изменение содержимого — повод проверить, не сменился ли список.
+sf.onContentChange(function()
+  autoFocus()
+end)
+
+sf.onCommand('focus_first', function()
+  if not placeFocus() then
+    sf.speak('Первая строка списка не найдена')
+  end
+end)
+
+print('Телефон Samsung: действия со строкой, версия 1.4 загружена')
