@@ -10,7 +10,7 @@
 local manifest = {
   id = 'wam.samsung-call-log-actions',
   name = 'Slonobass Телефон Samsung',
-  version = '1.5',
+  version = '1.6',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 2,
@@ -494,8 +494,81 @@ end)
 local FOCUS_TRIES = 3
 local FOCUS_STEP = 300
 
--- Верхняя видимая строка одного списка.
+-- ── Контакты: первый настоящий контакт ──
+-- Перед контактами идут служебные строки: «Добавьте избранные контакты»,
+-- раздел «Профиль» и «Группы». Настоящие контакты лежат под заголовками-
+-- буквами (А, Б, …). Поэтому первый контакт — первая строка после такого
+-- заголовка; если заголовков в дереве нет (список прокручен), берём верхнюю
+-- видимую строку.
+local CONTACT_LIST_ID = 'contact_list'
+local CONTACT_ROW_ID = 'container_contact_list_item_content'
+local CONTACT_HEADER_ID = 'contact_list_item_header'
+local CONTACT_DIVIDER_ID = 'contacts_list_divider_text'
+
+local function dividerText(header)
+  local ok, divider = pcall(function() return header:find({ id = CONTACT_DIVIDER_ID }) end)
+  if ok and divider then return divider.text or '' end
+  return ''
+end
+
+-- Раздел контактов — заголовок из одной буквы (или «#»); «Профиль» — слово.
+local function isLetterSection(text)
+  if not text or text == '' then return false end
+  return utf8.len(text) == 1
+end
+
+local function isPlaceholder(row)
+  local ok, item = pcall(function() return row:find({ id = 'contact_list_item_main' }) end)
+  if not ok or not item then return false end
+  local text = item.text or ''
+  return text == 'Добавьте избранные контакты'
+    or text == 'Добавить избранные контакты'
+    or text == 'Add favorite contacts'
+end
+
+local function contactsList()
+  local ok, list = pcall(function() return sf.screen.find({ id = CONTACT_LIST_ID }) end)
+  if ok and list then return list end
+  local okRow, row = pcall(function() return sf.screen.find({ id = CONTACT_ROW_ID }) end)
+  if okRow and row then
+    local okParent, parent = pcall(function() return row:parent() end)
+    if okParent then return parent end
+  end
+  return nil
+end
+
+local function firstContactRow()
+  local list = contactsList()
+  if not list then return nil end
+  local ok, kids = pcall(function() return list:children() end)
+  if not ok or type(kids) ~= 'table' then return nil end
+  local inLetter = false
+  local sawHeader = false
+  local firstAny
+  for _, child in ipairs(kids) do
+    local id = shortId(child)
+    if id == CONTACT_HEADER_ID then
+      sawHeader = true
+      inLetter = isLetterSection(dividerText(child))
+    elseif id == CONTACT_ROW_ID and child.visible ~= false then
+      if inLetter then return child end
+      if not sawHeader and not firstAny and not isPlaceholder(child) then
+        firstAny = child
+      end
+    end
+  end
+  -- Заголовков в дереве нет — список прокручен, первая видимая строка и есть
+  -- ближайший контакт. Если заголовки есть, но настоящих контактов ещё нет,
+  -- возвращаем nil и ждём дорисовки.
+  return firstAny
+end
+
+-- Верхняя видимая строка одного списка. Для контактов — первый настоящий
+-- контакт, а не служебная строка.
 local function firstRowOf(kindId)
+  if kindId == CONTACT_ROW_ID then
+    return firstContactRow()
+  end
   local ok, rows = pcall(function() return sf.screen.findAll({ id = kindId }, 60) end)
   if not ok or type(rows) ~= 'table' then return nil end
   local best, bestTop
@@ -668,4 +741,4 @@ sf.onCommand('focus_first', function()
   end
 end)
 
-print('Телефон Samsung: действия со строкой, версия 1.5 загружена')
+print('Телефон Samsung: действия со строкой, версия 1.6 загружена')
