@@ -16,19 +16,23 @@
 --
 -- В настройках скрипта переключатель «Фокус на первый чат». В меню команд —
 -- «Перейти к первому чату»: тот же переход вручную, если фокус уехал.
+--
+-- Двойное касание двумя пальцами записывает голосовое сообщение, повторное —
+-- отправляет его.
 
 local manifest = {
   id = 'wam.max-actions',
   name = 'Slonobass MAX',
-  version = '1.1',
+  version = '1.2',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 5,
-  description = 'При открытии приложения фокус встаёт на первый чат в списке чатов: дальше можно сразу идти по чатам свайпом. В открытом чате и на других экранах фокус не трогает. В настройках — переключатель «Фокус на первый чат», в меню команд — «Перейти к первому чату».',
+  description = 'При открытии приложения фокус встаёт на первый чат в списке чатов: дальше можно сразу идти по чатам свайпом. В открытом чате и на других экранах фокус не трогает. В настройках — переключатель «Фокус на первый чат», в меню команд — «Перейти к первому чату». Двойное касание двумя пальцами начинает запись голосового сообщения, повторное — отправляет.',
   apps = { 'ru.oneme.app' },
   permissions = { 'screen', 'speech', 'input', 'actions' },
   commands = {
     { id = 'focus_first_chat', title = 'Перейти к первому чату' },
+    { id = 'voice_toggle', title = 'Голосовое: записать или отправить', gesture = 'twoFingerDoubleTap' },
   },
   settings = {
     {
@@ -299,4 +303,122 @@ sf.onCommand('focus_first_chat', function()
   end
 end)
 
-print('MAX: фокус на первый чат, версия 1.0 загружена')
+-- ── Голосовое сообщение по жесту ──
+
+-- Микрофон в поле ввода. Пока записи нет, он подписан «Записать голосовое
+-- сообщение»; id точнее, описание — запасной путь.
+local MIC_ID = 'oneme_message_input_right_outer_icon'
+
+-- Кнопка отправки появляется только во время записи: у неё своё описание и
+-- id audio_record__action_view.
+local SEND_ID = 'audio_record__action_view'
+
+local function pointIn(item)
+  local b = item and item.bounds
+  if not b then return nil end
+  if b.right - b.left <= 0 or b.bottom - b.top <= 0 then return nil end
+  return math.floor((b.left + b.right) / 2), math.floor((b.top + b.bottom) / 2)
+end
+
+local MIC_QUERIES = {
+  { id = MIC_ID },
+  { contentDescription = 'Записать голосовое сообщение' },
+  { contentDescription = 'Record voice message' },
+}
+
+local SEND_QUERIES = {
+  { contentDescription = 'Отправить Голосовое сообщение' },
+  { contentDescription = 'Отправить голосовое сообщение' },
+  { contentDescription = 'Send voice message' },
+  { id = SEND_ID },
+}
+
+-- Экран записи бывает отдельным окном-оверлеем, поэтому ищем и в активном
+-- окне, и во всех остальных.
+local function findAny(queries)
+  for _, query in ipairs(queries) do
+    local ok, found = pcall(function() return sf.screen.find(query) end)
+    if ok and found then return found end
+  end
+  local ok, windows = pcall(function() return sf.screen.windows() end)
+  if ok and type(windows) == 'table' then
+    for _, win in ipairs(windows) do
+      if win.root then
+        for _, query in ipairs(queries) do
+          local foundOk, found = pcall(function() return win.root:find(query) end)
+          if foundOk and found then return found end
+        end
+      end
+    end
+  end
+  return nil
+end
+
+local function findMic()
+  return findAny(MIC_QUERIES)
+end
+
+local function findSend()
+  return findAny(SEND_QUERIES)
+end
+
+-- Нажимаем кнопку: обычный клик, а если он не сработал — касание по центру.
+local function pressItem(item)
+  if not item then return false end
+  local ok, clicked = pcall(function() return item:click() end)
+  if ok and clicked then return true end
+  local x, y = pointIn(item)
+  if not x then return false end
+  return pcall(function() sf.touch.tap(x, y) end)
+end
+
+local function waitForSend(timeout)
+  local left = timeout
+  while left > 0 do
+    local send = findSend()
+    if send then return send end
+    sf.sleep(150)
+    left = left - 150
+  end
+  return findSend()
+end
+
+local function waitSendGone(timeout)
+  local left = timeout
+  while left > 0 do
+    if not findSend() then return true end
+    sf.sleep(150)
+    left = left - 150
+  end
+  return findSend() == nil
+end
+
+-- Одно и то же сочетание: запись идёт — отправить, не идёт — начать её.
+sf.onCommand('voice_toggle', function()
+  local send = findSend()
+  if send then
+    if not pressItem(send) then
+      sf.speak('Отправить не получилось')
+      return
+    end
+    if not waitSendGone(2000) then
+      sf.speak('Отправить не получилось')
+    end
+    return
+  end
+
+  local mic = findMic()
+  if not mic then
+    sf.speak('Кнопка записи не найдена')
+    return
+  end
+  if not pressItem(mic) then
+    sf.speak('Не получилось начать запись')
+    return
+  end
+  if not waitForSend(2500) then
+    sf.speak('Запись не началась')
+  end
+end)
+
+print('MAX: фокус на первый чат, версия 1.2 загружена')
