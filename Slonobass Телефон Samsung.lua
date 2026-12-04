@@ -10,7 +10,7 @@
 local manifest = {
   id = 'wam.samsung-call-log-actions',
   name = 'Slonobass Телефон Samsung',
-  version = '1.4',
+  version = '1.5',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 2,
@@ -494,20 +494,36 @@ end)
 local FOCUS_TRIES = 3
 local FOCUS_STEP = 300
 
-local function firstRow()
+-- Верхняя видимая строка одного списка.
+local function firstRowOf(kindId)
+  local ok, rows = pcall(function() return sf.screen.findAll({ id = kindId }, 60) end)
+  if not ok or type(rows) ~= 'table' then return nil end
   local best, bestTop
-  for _, kind in ipairs(KINDS) do
-    local ok, rows = pcall(function() return sf.screen.findAll({ id = kind.rowId }, 40) end)
-    if ok and type(rows) == 'table' then
-      for _, row in ipairs(rows) do
-        local top = row.bounds and row.bounds.top
-        if row.visible ~= false and top and (bestTop == nil or top < bestTop) then
-          best, bestTop = row, top
-        end
-      end
+  for _, row in ipairs(rows) do
+    local top = row.bounds and row.bounds.top
+    if row.visible ~= false and top and (bestTop == nil or top < bestTop) then
+      best, bestTop = row, top
     end
   end
   return best
+end
+
+-- Верхняя видимая строка среди обоих списков.
+local function firstRow()
+  local best, bestTop
+  for _, kind in ipairs(KINDS) do
+    local row = firstRowOf(kind.rowId)
+    local top = row and row.bounds and row.bounds.top
+    if row and top and (bestTop == nil or top < bestTop) then
+      best, bestTop = row, top
+    end
+  end
+  return best
+end
+
+local function kindIdOf(item)
+  local kind = item and kindFor(item)
+  return kind and kind.rowId or nil
 end
 
 -- Ближайшая к элементу строка списка: фокус может стоять и на строке,
@@ -521,14 +537,32 @@ local function rowOf(node)
   return nil
 end
 
-local function onFirstRow()
+-- Стоит ли фокус на верхней строке: при target — именно этого списка.
+local function onFirstRow(target)
   local row = rowOf(sf.screen.focused())
   if not row or row.visible == false then return false end
-  local first = firstRow()
+  if target and kindIdOf(row) ~= target then return false end
+  local first = target and firstRowOf(target) or firstRow()
   if not first then return false end
   local rowTop = row.bounds and row.bounds.top
   local firstTop = first.bounds and first.bounds.top
   return rowTop ~= nil and firstTop ~= nil and math.abs(rowTop - firstTop) <= 2
+end
+
+-- Ждёт появления строки: конкретного списка (target) или любого из двух.
+local function waitFirstRow(target, timeout)
+  local function pick()
+    if target then return firstRowOf(target) end
+    return firstRow()
+  end
+  local first = pick()
+  if first or not timeout or timeout <= 0 then return first end
+  local deadline = sf.clock() + timeout
+  repeat
+    sf.sleep(200)
+    first = pick()
+  until first or sf.clock() >= deadline
+  return first
 end
 
 -- Ручная команда: переводим фокус на первую строку всегда, даже если он
@@ -539,60 +573,53 @@ local function placeFocus()
     if not first then return false end
     pcall(function() first:focus() end)
     sf.sleep(FOCUS_STEP)
-    if onFirstRow() then return true end
+    if onFirstRow(nil) then return true end
   end
   return false
 end
 
--- Какой список сейчас открыт: журнал вызовов или «Контакты». Вкладки живут
--- в одном окне, поэтому смену списка ловим по смене вида верхней строки, а
--- не по смене окна. В пределах одного списка фокус не трогаем: человек может
--- листать или искать.
+-- target = nil — автоматически (вход, смена окна/содержимого); иначе —
+-- нажатие конкретной вкладки. wait — ждать, пока список дорисуется.
 local lastKindId = nil
 local running = false
 
-local function kindIdOf(item)
-  local kind = item and kindFor(item)
-  return kind and kind.rowId or nil
-end
-
-local function runFocus()
-  local first = firstRow()
-  if not first then return end
-  local kindId = kindIdOf(first)
-  if kindId == lastKindId then return end
-  if onFirstRow() then
-    lastKindId = kindId
-    return
-  end
-  -- Приложение могло само поставить фокус на строку нового списка — тогда
-  -- не спорим с ним. Старая строка скрытой вкладки сюда не попадает:
-  -- у неё visible = false.
-  local curRow = rowOf(sf.screen.focused())
-  if curRow and curRow.visible ~= false and kindIdOf(curRow) == kindId then
-    lastKindId = kindId
-    return
-  end
-  for _ = 1, FOCUS_TRIES do
-    first = firstRow()
-    if not first then return end
-    pcall(function() first:focus() end)
-    sf.sleep(FOCUS_STEP)
-    if onFirstRow() then
-      lastKindId = kindId
-      return
-    end
-  end
-  -- Не вышло — lastKindId не трогаем, чтобы повторить на следующем
-  -- изменении содержимого: список мог ещё не дорисоваться.
-end
-
-local function autoFocus()
+local function focusFirst(target, wait)
   if sf.settings.get('focusFirst') == false then return end
   if running then return end
   running = true
   sf.run(function()
-    local ok, err = pcall(runFocus)
+    local ok, err = pcall(function()
+      local first = waitFirstRow(target, wait and 4000 or 0)
+      if not first then return end
+      local kindId = kindIdOf(first)
+      if not target and kindId == lastKindId then return end
+      if onFirstRow(target) then
+        lastKindId = kindId
+        return
+      end
+      -- Приложение могло само поставить фокус на строку нового списка —
+      -- тогда не спорим. Старая строка скрытой вкладки сюда не попадает:
+      -- у неё visible = false.
+      if not target then
+        local curRow = rowOf(sf.screen.focused())
+        if curRow and curRow.visible ~= false and kindIdOf(curRow) == kindId then
+          lastKindId = kindId
+          return
+        end
+      end
+      for _ = 1, FOCUS_TRIES do
+        first = waitFirstRow(target, 0)
+        if not first then return end
+        pcall(function() first:focus() end)
+        sf.sleep(FOCUS_STEP)
+        if onFirstRow(target) then
+          lastKindId = kindId
+          return
+        end
+      end
+      -- Не вышло — lastKindId не трогаем, чтобы повторить на следующем
+      -- изменении содержимого: список мог ещё не дорисоваться.
+    end)
     running = false
     if not ok then
       print('Телефон Samsung: ошибка фокуса: ' .. tostring(err))
@@ -600,18 +627,39 @@ local function autoFocus()
   end)
 end
 
+-- Вкладки «Последние» и «Контакты» живут в одном окне, и смена содержимого
+-- при переключении приходит не всегда. Поэтому нажатие по вкладке ловим
+-- явно и ждём появления именно её списка.
+local TAB_TARGETS = {
+  ['Контакты'] = 'container_contact_list_item_content',
+  ['Contacts'] = 'container_contact_list_item_content',
+  ['Последние'] = 'container_call_log_content',
+  ['Recent'] = 'container_call_log_content',
+}
+
+if sf.onClick then
+  sf.onClick(function(event)
+    local node = event and event.node
+    local label = node and (node.text or node.contentDescription) or ''
+    local target = TAB_TARGETS[label]
+    if target then
+      focusFirst(target, true)
+    end
+  end)
+end
+
 sf.onAppEnter(function()
-  sf.setTimeout(autoFocus, 400)
+  sf.setTimeout(function() focusFirst(nil, true) end, 400)
 end)
 
 sf.onWindowChange(function()
-  autoFocus()
+  focusFirst(nil, false)
 end)
 
 -- Список дорисовывается позже окна и меняется при переключении вкладок:
 -- каждое изменение содержимого — повод проверить, не сменился ли список.
 sf.onContentChange(function()
-  autoFocus()
+  focusFirst(nil, false)
 end)
 
 sf.onCommand('focus_first', function()
@@ -620,4 +668,4 @@ sf.onCommand('focus_first', function()
   end
 end)
 
-print('Телефон Samsung: действия со строкой, версия 1.4 загружена')
+print('Телефон Samsung: действия со строкой, версия 1.5 загружена')
