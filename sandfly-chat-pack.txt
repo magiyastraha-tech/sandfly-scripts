@@ -7,9 +7,10 @@ SANDFLY. НАБОР ДЛЯ НАПИСАНИЯ СКРИПТОВ В ЛЮБОМ Ч�
 Если чат обрезает длинный текст, вставляй частями по разделам, но первым
 всегда идёт раздел «ПРАВИЛА ДЛЯ МОДЕЛИ», затем справочник API.
 
-Справочник в разделе 2 сверен с официальным docs/scripting.md (API v6):
-github.com/aaron-gh/SandFly. Если этот файл расходится с официальным —
-прав официальный.
+Справочник в разделе 2 сверен с официальным docs/scripting.md (API v8, ветка
+master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 5 декабря
+2026. Версии 2–8 только добавляют к версии 1: старый код не ломается. Если этот
+файл расходится с официальным — прав официальный.
 
 ================================================================
 РАЗДЕЛ 1. ПРАВИЛА ДЛЯ МОДЕЛИ
@@ -31,8 +32,10 @@ github.com/aaron-gh/SandFly. Если этот файл расходится с 
    для него — это речь и фокус. Скрипт должен упрощать навигацию: ставить
    фокус на нужный элемент при входе, добавлять команды, читать то, чего
    диктор не читает, убирать лишнее из обхода.
-5. Никаких внешних модулей, io, os.execute, доступа к файлам. Только sf,
-   string, table, math, utf8, coroutine, os.time/clock/date/difftime, json.
+5. Никаких внешних модулей, io, os.execute, debug, package. Файлы — только
+   sf.readFile для своего пакета и sf.files с разрешением files (общая память,
+   API 8). Только sf, string, table, math, utf8, coroutine,
+   os.time/clock/date/difftime, json.
 6. Комментарии — по-русски и по делу: почему выбран такой поиск элемента,
    почему такой запасной путь. Не пересказывай в комментарии, что делает
    строка.
@@ -46,9 +49,10 @@ github.com/aaron-gh/SandFly. Если этот файл расходится с 
    Всё, что ждёт (waitFor, sleep, повторные попытки), запускай через
    sf.run(function() ... end) или sf.setTimeout.
 9. Настройки выводи в manifest.settings, ручные действия — в
-   manifest.commands с menu = true. Скрипт без выключателя в настройках
-   считается недоделанным: пользователь должен уметь отключить поведение,
-   если оно мешает.
+   manifest.commands без menu = true: владелец не хочет команд в главном
+   меню SandFly. Вешай их на жест (gesture), клавиши (keys) или настройку.
+   Скрипт без выключателя в настройках считается недоделанным: пользователь
+   должен уметь отключить поведение, если оно мешает.
 10. В конце файла — короткий print() с названием скрипта и версией: SandFly
     пишет это в лог скрипта.
 11. Если задача непонятна или данных не хватает (неизвестен id приложения
@@ -60,13 +64,15 @@ github.com/aaron-gh/SandFly. Если этот файл расходится с 
     причину. Сомневаешься — бери официальный docs/scripting.md, не додумывай.
 
 ================================================================
-РАЗДЕЛ 2. СПРАВОЧНИК API SANDFLY (версия API 6, Lua 5.4)
+РАЗДЕЛ 2. СПРАВОЧНИК API SANDFLY (версия API 8, Lua 5.4)
 ================================================================
 
-# SandFly scripts — compact API reference (API version 6, Lua 5.4)
+# SandFly scripts — compact API reference (API version 8, Lua 5.4)
 
-Official full text: github.com/aaron-gh/SandFly -> docs/scripting.md (API v6).
-Examples: docs/scripting/examples. This pack is a condensed, verified subset.
+Official full text: github.com/aaron-gh/SandFly -> docs/scripting.md (API v8,
+branch master). Examples: docs/scripting/examples. This pack is a condensed,
+verified subset. Versions 2–8 only add to version 1: nothing in a version 1
+script has changed, so old code stays valid.
 
 A script is one file `main.lua` (up to 1 MB). It must start with a manifest table
 that holds only plain values (text, numbers, true/false, tables):
@@ -77,13 +83,13 @@ local manifest = {
   name = 'Human name',              -- required
   version = '1.0',                  -- raise it with every change
   author = 'Author',                -- required
-  minApiVersion = 6,                -- required
-  testedApiVersion = 6,             -- required
+  minApiVersion = 6,                -- required; the highest version marked on anything the script uses
+  testedApiVersion = 8,             -- required; highest API you tested with
   description = 'What it does.',    -- shown before install
   apps = { 'com.example.app' },     -- omit to run in every app
   permissions = { 'screen', 'actions', 'speech' },
   commands = {
-    { id = 'do_it', title = 'Do it', menu = true },
+    { id = 'do_it', title = 'Do it' },  -- no menu = true (owner preference)
   },
   settings = {
     { key = 'enabled', type = 'switch', title = 'Enabled', default = true },
@@ -91,8 +97,10 @@ local manifest = {
 }
 ```
 
-No `io`, `debug`, `package`, no file access. Only `sf`, `string`, `table`, `math`,
-`utf8`, `coroutine`, `os.time/clock/date/difftime`, `json`, `require`, `print`.
+No `io`, `debug`, `package`. Files: `sf.readFile` (own package) and, with the
+`files` permission, `sf.files` (shared storage, API 8). Only `sf`, `string`,
+`table`, `math`, `utf8`, `coroutine`, `os.time/clock/date/difftime`, `json`,
+`require`, `print`.
 
 Other manifest fields: `homepage`, `rules`, `navigation`, `onDemand` (script
 loaded only to run a command; commands may have only id and title),
@@ -103,8 +111,9 @@ loaded only to run a command; commands may have only id and title),
 - `screen` — read the screen, hooks with items, `sf.screen`, `sf.app()`, `sf.speech.last()`.
 - `actions` — click, scroll, type, move focus, `sf.touch`, `sf.keys`.
 - `speech` — `sf.speak`, `sf.message`, speech-changing hooks, rules.
-- `input` — command `gesture`/`keys`/`menu`/`control`, `navigation`, `sf.bind`, `sf.commands.run`, `sf.keys.passAll`.
+- `input` — command `gesture`/`keys`/`menu`/`control`, `navigation`, `sf.bind`, `sf.commands.run`, `sf.keys.passAll`. Since API 6 a command with only `id` and `title` needs no permission.
 - `passwords`, `network` (`sf.fetch`, `sf.translate`), `clipboard`, `system`, `notifications`, `events`, `dialogs`, `java`.
+- `files` (API 8) — `sf.files` for text files in shared storage; also needs All files access for SandFly in Android settings, otherwise a call raises an error.
 
 ## Where a script runs
 
@@ -127,8 +136,9 @@ Query is an id string, or a record of: `id`, `text`, `textContains`,
 - `contains` / `matches` — по тексту, описанию, подсказке, состоянию или
   tooltip; `field` сужает до одного: `'text'`, `'contentDescription'`
   (или `'description'`), `'hint'`, `'stateDescription'`, `'tooltip'`, `'id'`.
-- `kind` — тип макроса: `'clickable'`, `'scrollable'`, `'editable'`,
-  `'adjustable'`, `'checkable'`, `'checked'`, `'selected'`, `'heading'`.
+- `kind` — тип макроса: `'clickable'`, `'longClickable'`, `'editable'`,
+  `'scrollable'`, `'adjustable'`, `'checkable'`, `'checked'`, `'selected'`,
+  `'heading'`, `'enabled'`.
 - ПОЛЯ `contentDescriptionContains` НЕТ. Часть описания:
   `{ contains = 'текст', field = 'description' }` или `{ textContains = 'текст' }`.
 
@@ -143,16 +153,26 @@ local btn  = sf.screen.find({ id = 'secondaryActionButton', textContains = 'пр
 
 Fields: `text`, `contentDescription`, `hint`, `stateDescription`, `id`,
 `className`, `role`, `packageName`, `bounds{left,top,right,bottom}`, `visible`,
-`clickable`, `longClickable`, `focusable`, `focused`, `selected`, `enabled`,
-`editable`, `scrollable`, `heading`, `checked`, `childCount`, `actions`,
-`collection`, `collectionItem{row,column,...}`, `range{min,max,current}`, `uniqueId`.
+`clickable`, `longClickable`, `focusable`, `focused`, `accessibilityFocused`,
+`selected`, `enabled`, `editable`, `scrollable`, `heading`, `checked`,
+`checkable`, `password`, `childCount`, `windowId`, `actions`,
+`selectionStart`, `selectionEnd`, `collection`, `collectionItem{row,column,...}`,
+`range{min,max,current}`, `uniqueId`, `roleDescription`, `error`, `tooltip`,
+`paneTitle`, `containerTitle`, `multiLine`, `dismissable`, `contentInvalid`,
+`textSelectable`, `importantForAccessibility`, `screenReaderFocusable`,
+`maxTextLength`, `inputType`, `drawingOrder`, `liveRegion`.
 
 Methods: `item:parent()`, `item:children()`, `item:child(i)`, `item:find(q)`,
-`item:findAll(q, limit)`, `item:refresh()`, `item:click()`, `item:longClick()`,
-`item:scrollForward()`, `item:scrollBackward()`, `item:focus()`, `item:setText(t)`,
+`item:findAll(q, limit)`, `item:refresh()`, `item:labeledBy()`, `item:labelFor()`,
+`item:recognizeText()`, `item:click()`, `item:longClick()`,
+`item:scrollForward()`, `item:scrollBackward()`, `item:showOnScreen()`,
+`item:expand()`, `item:collapse()`, `item:dismiss()`, `item:focus()`,
+`item:setText(t)`, `item:setSelection(a,b)`, `item:moveCursor(unit, dir, extend)`,
+`item:setProgress(v)`, `item:scrollTo(row, col)`, `item:nextHtmlElement(el, dir)`,
 `item:perform('expand'|'collapse'|'dismiss'|'showOnScreen'|... , args)`,
-`item:tap()`, `item:doubleTap()`, `item:longPress(ms)`, `item:setSelection(a,b)`.
-An item is a snapshot: call `item:refresh()` after the screen changes.
+`item:tap()`, `item:doubleTap()`, `item:longPress(ms)`.
+An item is a snapshot: call `item:refresh()` after the screen changes. SandFly
+keeps the last 500 items; an older one raises "That item is no longer available".
 
 ## Hooks
 
@@ -213,9 +233,27 @@ There is NO `sf.screen.tree` or `sf.screen.items`: build a tree with
 ## Storage, settings, timers
 
 `sf.storage.get/set/remove/keys/clear`; `sf.settings.get/all/set`,
-`sf.settings.setOptions/setTitle/setSummary`;
+`sf.settings.setOptions/setTitle/setSummary`.
+Setting `type` (API 7): `'command'` — choose a SandFly command; the value is the
+command id, an option's value, or `''` (Unassigned); `default` and `options` work.
 `sf.setTimeout(fn, ms)`, `sf.setInterval(fn, ms)`, `sf.clearTimer(id)`,
-`sf.sleep(ms)`, `sf.run(fn, ...)`, `sf.clock()`, `print(...)`, `sf.log(...)`.
+`sf.sleep(ms)`, `sf.run(fn, ...)`, `sf.clock()`, `print(...)`, `sf.log(...)`,
+`sf.log.debug/info/warn/error`, `sf.apiVersion`, `sf.manifest()`.
+
+## Shared storage (API 8, needs `files`)
+
+`sf.files.read(path)` -> text or nil; `sf.files.write(path, text, {append=true})`;
+`sf.files.list(path)` -> `{ name, folder, size, modified }`; `sf.files.delete(path)`.
+Path from shared storage root, e.g. `'Documents/notes.txt'`. Needs All files
+access for SandFly in Android; the `Android` folder and anything outside shared
+storage raise an error; each file up to 1 MB. Not in the Google Play build.
+
+## Text (API 6)
+
+`sf.text.replace(text, pattern, with)`, `sf.text.find(text, pattern)`,
+`sf.text.edit(text, edits)` -> `{text=...}` / `{silent=true}` / `nil`. Edits:
+`remove`, `replace`, `removeRepeats`, `removeParts`, `keepParts`, `say`,
+`before`, `after`, `silence`; `regex = true` and `$1` are supported.
 
 ## Dialogs and windows (need `dialogs`)
 
@@ -223,9 +261,12 @@ There is NO `sf.screen.tree` or `sf.screen.items`: build a tree with
 `sf.ui.prompt(title, {text, hint})` -> text or nil,
 `sf.ui.choose(title, choices, {selected})`, `sf.ui.text(title, text)`,
 `sf.ui.dialog(form)`, `sf.ui.window(form)`.
-Form = `{ title, items, onClose }`; item types: `label`, `heading`, `edit`,
-`switch`, `list`, `items`, `slider`, `button`. Form methods:
+Form = `{ title, items, onClose, activity }`; item types: `label`, `heading`,
+`edit`, `switch`, `list`, `items`, `slider`, `button`. Form methods:
 `form:get/values/set/close/wait/add/remove/focus/setTitle`.
+`activity = true` (API 8) opens the form in its own activity with a recent-apps
+entry; only from a command, a script action or a form item, not from hooks or
+timers, and a script with `apps` can't use it.
 
 ## System, clipboard, network, device
 
@@ -233,6 +274,9 @@ Form = `{ title, items, onClose }`; item types: `label`, `heading`, `edit`,
 `sf.system.back/home/recents/notifications/quickSettings/powerDialog/lockScreen/
 takeScreenshot/allApps/openApp/openUrl/share/openSettings`, `startActivity`,
 `sendBroadcast`, `setTimer`, `setAlarm`, `call`, `message`, `camera` (system).
+`sf.system.apps()` (API 2) -> list of `{ package, label }`.
+`sf.system.shizuku()` (API 7) -> `'ready'` | `'not running'` | `'not allowed'`;
+check it before `sf.keys.press`/`sf.keys.type` and other Shizuku-only calls.
 `sf.fetch(url, {method, headers, body, timeout})` -> `{status, ok, body, json(), text()}`
 (network); `sf.translate(text, {from, to})`.
 `sf.device.info/battery/network/volume/ringerMode`, `setVolume`, `setRingerMode`,
@@ -267,25 +311,30 @@ Rules from code: `sf.rules.add(rule)` -> number (up to 200), `sf.rules.remove(n)
 ```lua
 commands = {
   { id = 'unread', title = 'Next unread', gesture = 'swipeUpThenRight', keys = 'sf+u' },
-  { id = 'summary', title = 'Read summary', menu = true },
+  { id = 'summary', title = 'Read summary' },        -- assign in Commands > Scripts
   { id = 'messages', title = 'Messages', control = true },
 }
 ```
 
+`menu = true` adds the command to the SandFly menu, but the owner does not want
+that. `overKeyboard = true` (API 7) lets a command assigned in **Commands** run
+over the on-screen braille keyboard, and its touches reach the app under it.
 `sf.onCommand(id, fn)`; `event.via` is `'gesture'`, `'keys'`, `'menu'`,
 `'control'` or `'command'`; return `false` to let the app have the gesture/keys.
-`sf.bind(id, {gesture=...})`, `sf.unbind(id, ...)`.
+`sf.bind(id, {gesture=...})`, `sf.unbind(id, ...)` (needs `input`).
 
 ## Limits
 
-2 s per call (speech hooks share 30 ms; `onActions` 50 ms to answer); 32 MB memory.
+2 s per call (speech hooks share 30 ms; `onActions` has 250 ms, but its actions
+reach the menu only if it answers within 50 ms); 32 MB memory.
 Script is turned off after 5 errors in a minute or 3 timeouts in 5 minutes; one
 call holding all scripts > 20 s also turns it off.
 A script keeps the last 500 items; screen search scans up to 3000 items and
 returns at most 200. Manifest: up to 500 rules (100 with `match`), 50 commands,
 20 navigation entries. At runtime: up to 200 added rules, 100 timers, 8 requests,
-8 dialogs/windows. Text limits: speech/dialogs 20 000, braille 1 000, log 4 000,
-`sf.text` 10 000; storage 524 288 chars. `.lua` up to 1 MB; `.zip` up to 5 MB,
+8 dialogs/windows, 2 text recognitions. Text limits: speech/dialogs 20 000,
+braille 1 000, log 4 000, `sf.text` 10 000; storage 524 288 chars; `sf.files`
+and `sf.readFile` up to 1 MB per file. `.lua` up to 1 MB; `.zip` up to 5 MB,
 5 MB unpacked, 200 files.
 
 ## Saving, installing, publishing
@@ -315,7 +364,7 @@ returns at most 200. Manifest: up to 500 rules (100 with `match`), 50 commands,
 -- список ищется как единственный прокручиваемый контейнер на экране.
 -- Внутри списка первая строка — первый фокусируемый элемент с текстом.
 --
--- В настройках — переключатель «Фокус при открытии». В меню команд —
+-- В настройках — переключатель «Фокус при открытии». В командах скрипта —
 -- «Перейти к …»: тот же переход вручную, если фокус уехал.
 
 local manifest = {
@@ -324,12 +373,12 @@ local manifest = {
   version = '1.0',
   author = 'Алёшка',
   minApiVersion = 6,
-  testedApiVersion = 6,
-  description = 'При открытии приложения фокус встаёт на первую строку списка. В настройках — переключатель, в меню команд — ручной переход.',
+  testedApiVersion = 8,
+  description = 'При открытии приложения фокус встаёт на первую строку списка. В настройках — переключатель, в командах скрипта — ручной переход.',
   apps = { 'com.example.app' },
   permissions = { 'screen', 'actions', 'input' },
   commands = {
-    { id = 'focus_target', title = 'Перейти к первой строке', menu = true },
+    { id = 'focus_target', title = 'Перейти к первой строке' },
   },
   settings = {
     {
@@ -456,7 +505,7 @@ print('Пример: фокус на первую строку, версия 1.0
 РАЗДЕЛ 4. ПРИМЕР РАБОЧЕГО СКРИПТА (TeamTalk)
 ================================================================
 
-Это настоящий скрипт, который работает у пользователя. По нему видно стиль:
+Это пример реального скрипта в стиле проекта. По нему видно стиль:
 подробный manifest, комментарии о том, почему выбран такой поиск, запасные
 пути, защита от повторов, настройка и команда.
 
@@ -472,8 +521,8 @@ print('Пример: фокус на первую строку, версия 1.0
 -- id, список ищется рядом с кнопкой «НОВЫЙ СЕРВЕР», чтобы не спутать его
 -- с чужим списком — например, со списком каналов внутри сервера.
 --
--- В настройках скрипта переключатель «Фокус на первый сервер». В меню команд —
--- «Перейти к первому серверу»: тот же переход вручную, если фокус уехал.
+-- В настройках скрипта переключатель «Фокус на первый сервер». В командах
+-- скрипта — «Перейти к первому серверу»: тот же переход вручную.
 
 local manifest = {
   id = 'wam.teamtalk-first-server',
@@ -482,11 +531,11 @@ local manifest = {
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 5,
-  description = 'При открытии TeamTalk фокус встаёт на первый сервер в списке серверов: дальше можно сразу идти по серверам свайпом. Внутри сервера, в поиске и в диалогах фокус не трогает. В настройках — переключатель «Фокус на первый сервер», в меню команд — «Перейти к первому серверу».',
+  description = 'При открытии TeamTalk фокус встаёт на первый сервер в списке серверов: дальше можно сразу идти по серверам свайпом. Внутри сервера, в поиске и в диалогах фокус не трогает. В настройках — переключатель «Фокус на первый сервер», в командах скрипта — «Перейти к первому серверу».',
   apps = { 'dk.bearware.gui' },
   permissions = { 'screen', 'speech', 'input', 'actions' },
   commands = {
-    { id = 'focus_first_server', title = 'Перейти к первому серверу', menu = true },
+    { id = 'focus_first_server', title = 'Перейти к первому серверу' },
   },
   settings = {
     {
@@ -762,6 +811,8 @@ print('TeamTalk: фокус на первый сервер, версия 1.0 з�
 1. Файл начинается с local manifest и это обычная таблица: только текст,
    числа, true/false, вложенные таблицы. Никаких вызовов функций внутри.
 2. В manifest есть id, name, version, author, minApiVersion, testedApiVersion.
+   minApiVersion — по реально используемым функциям; testedApiVersion не ниже
+   minApiVersion (актуальная версия API — 8).
 3. Все функции, которые использует скрипт, есть в справочнике.
 4. В правилах и запросах только поля из справочника; часть текста или
    описания ищется через textContains (поля contentDescriptionContains нет).
@@ -769,6 +820,7 @@ print('TeamTalk: фокус на первый сервер, версия 1.0 з�
 6. Всё, что ждёт дольше одного кадра, запущено через sf.run или sf.setTimeout.
 7. Есть переключатель в settings, если скрипт что-то меняет по своей воле.
 8. Скрипт можно выключить, не удаляя: переключатель в настройках.
+9. У команд нет menu = true (владелец не хочет команд в главном меню).
 
 Установка: сохранить файл с расширением .lua в кодировке UTF-8, затем в
 SandFly открыть Приложения, Скрипты, Импорт скрипта и выбрать файл.
