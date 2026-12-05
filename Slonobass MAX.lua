@@ -17,17 +17,18 @@
 -- В настройках скрипта переключатель «Фокус на первый чат». В меню команд —
 -- «Перейти к первому чату»: тот же переход вручную, если фокус уехал.
 --
--- Двойное касание двумя пальцами записывает голосовое сообщение, повторное —
--- отправляет его.
+-- Двойное касание двумя пальцами: если в поле ввода есть текст, отправляет
+-- его; если нет — записывает голосовое сообщение, повторное касание отправляет
+-- его.
 
 local manifest = {
   id = 'wam.max-actions',
   name = 'Slonobass MAX',
-  version = '1.2',
+  version = '1.3',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 5,
-  description = 'При открытии приложения фокус встаёт на первый чат в списке чатов: дальше можно сразу идти по чатам свайпом. В открытом чате и на других экранах фокус не трогает. В настройках — переключатель «Фокус на первый чат», в меню команд — «Перейти к первому чату». Двойное касание двумя пальцами начинает запись голосового сообщения, повторное — отправляет.',
+  description = 'При открытии приложения фокус встаёт на первый чат в списке чатов: дальше можно сразу идти по чатам свайпом. В открытом чате и на других экранах фокус не трогает. В настройках — переключатель «Фокус на первый чат», в меню команд — «Перейти к первому чату». Двойное касание двумя пальцами: если в поле ввода есть текст — отправляет его, иначе начинает запись голосового сообщения, повторное — отправляет.',
   apps = { 'ru.oneme.app' },
   permissions = { 'screen', 'speech', 'input', 'actions' },
   commands = {
@@ -306,11 +307,12 @@ end)
 -- ── Голосовое сообщение по жесту ──
 
 -- Микрофон в поле ввода. Пока записи нет, он подписан «Записать голосовое
--- сообщение»; id точнее, описание — запасной путь.
+-- сообщение». id у него тот же, что у кнопки отправки текста, поэтому
+-- различаем их по описанию.
 local MIC_ID = 'oneme_message_input_right_outer_icon'
 
--- Кнопка отправки появляется только во время записи: у неё своё описание и
--- id audio_record__action_view.
+-- Кнопка отправки голосового появляется только во время записи: у неё своё
+-- описание и id audio_record__action_view.
 local SEND_ID = 'audio_record__action_view'
 
 local function pointIn(item)
@@ -321,9 +323,10 @@ local function pointIn(item)
 end
 
 local MIC_QUERIES = {
-  { id = MIC_ID },
   { contentDescription = 'Записать голосовое сообщение' },
   { contentDescription = 'Record voice message' },
+  { contentDescription = 'Голосовое сообщение' },
+  { contentDescription = 'Voice message' },
 }
 
 local SEND_QUERIES = {
@@ -331,6 +334,17 @@ local SEND_QUERIES = {
   { contentDescription = 'Отправить голосовое сообщение' },
   { contentDescription = 'Send voice message' },
   { id = SEND_ID },
+}
+
+-- Кнопка отправки текста из поля ввода. Когда в редакторе есть текст, тот же
+-- правый значок становится кнопкой отправки: id тот же, но описание
+-- «Отправить», class Button, role button. Проверяем её ПЕРВОЙ: если она есть,
+-- жест отправляет текст, а не ищет микрофон.
+local TEXT_SEND_QUERIES = {
+  { id = MIC_ID, contentDescription = 'Отправить' },
+  { id = MIC_ID, contentDescription = 'Send' },
+  { contentDescription = 'Отправить' },
+  { contentDescription = 'Send' },
 }
 
 -- Экран записи бывает отдельным окном-оверлеем, поэтому ищем и в активном
@@ -362,6 +376,10 @@ local function findSend()
   return findAny(SEND_QUERIES)
 end
 
+local function findTextSend()
+  return findAny(TEXT_SEND_QUERIES)
+end
+
 -- Нажимаем кнопку: обычный клик, а если он не сработал — касание по центру.
 local function pressItem(item)
   if not item then return false end
@@ -370,6 +388,30 @@ local function pressItem(item)
   local x, y = pointIn(item)
   if not x then return false end
   return pcall(function() sf.touch.tap(x, y) end)
+end
+
+-- Отправка текста: клик, затем проверка, что кнопка «Отправить» ушла с экрана
+-- (на её месте снова микрофон). Если клик не сработал — касание по центру.
+local function pressTextSend(send)
+  local function gone()
+    return findTextSend() == nil
+  end
+  local ok, clicked = pcall(function() return send:click() end)
+  if ok and clicked then
+    for _ = 1, 10 do
+      if gone() then return true end
+      sf.sleep(100)
+    end
+    return gone()
+  end
+  local x, y = pointIn(send)
+  if not x then return false end
+  pcall(function() sf.touch.tap(x, y) end)
+  for _ = 1, 8 do
+    if gone() then return true end
+    sf.sleep(100)
+  end
+  return gone()
 end
 
 local function waitForSend(timeout)
@@ -393,8 +435,19 @@ local function waitSendGone(timeout)
   return findSend() == nil
 end
 
--- Одно и то же сочетание: запись идёт — отправить, не идёт — начать её.
+-- Одно и то же сочетание: есть текст — отправить его, идёт запись — отправить
+-- голосовое, не идёт — начать запись.
 sf.onCommand('voice_toggle', function()
+  -- 1. Текст в редакторе: микрофон уже сменён кнопкой «Отправить».
+  local textSend = findTextSend()
+  if textSend then
+    if not pressTextSend(textSend) then
+      sf.speak('Отправить не получилось')
+    end
+    return
+  end
+
+  -- 2. Запись идёт — отправить голосовое.
   local send = findSend()
   if send then
     if not pressItem(send) then
@@ -407,6 +460,7 @@ sf.onCommand('voice_toggle', function()
     return
   end
 
+  -- 3. Записи нет — начать её.
   local mic = findMic()
   if not mic then
     sf.speak('Кнопка записи не найдена')
@@ -421,4 +475,4 @@ sf.onCommand('voice_toggle', function()
   end
 end)
 
-print('MAX: фокус на первый чат, версия 1.2 загружена')
+print('MAX: фокус на первый чат, версия 1.3 загружена')
