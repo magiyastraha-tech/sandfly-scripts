@@ -10,7 +10,7 @@ local manifest = {
   id = 'wam.google-play-updates-focus',
   name = 'Slonobass Google Play',
   author = 'Алёшка',
-  version = '1.2',
+  version = '1.3',
   minApiVersion = 2,
   testedApiVersion = 5,
   description = 'При открытии экрана обновлений Google Play фокус встаёт на первое приложение в списке обновлений; когда обновлений нет — на кнопку проверки обновлений. Работает на экране «Управление устройством и приложениями», где список обновлений появляется. В меню команд есть ручной переход «Перейти к обновлениям».',
@@ -234,35 +234,44 @@ local function isNoUpdatesText(text)
   return false
 end
 
--- Первое приложение в списке обновлений. Строка-контейнер с подписью — верхняя
--- точка блока; внутри неё список (role = list), а в нём первый фокусируемый
--- элемент с текстом или описанием и есть первое приложение.
-local function firstUpdateApp(row, label)
-  local ok, list = pcall(function() return row:find({ role = 'list' }) end)
-  if ok and list then
-    local ok2, items = pcall(function() return list:findAll({ focusable = true }, 60) end)
-    if ok2 and type(items) == 'table' then
-      for _, item in ipairs(items) do
-        if item ~= row and item.role ~= 'button' then
-          local own = item.contentDescription
-          if type(own) ~= 'string' or own == '' then own = item.text end
-          if type(own) == 'string' and own ~= '' then return item end
-        end
-      end
+-- Первый фокусируемый элемент списка (первое приложение обновлений).
+local function firstFocusableOf(list)
+  local ok, items = pcall(function()
+    return list:findAll({ focusable = true, enabled = true }, 80)
+  end)
+  if ok and type(items) == 'table' then
+    for _, item in ipairs(items) do
+      if item ~= list then return item end
     end
   end
-  -- Запасной путь: списка не нашлось — первый фокусируемый потомок с текстом.
-  local ok3, all = pcall(function() return row:findAll({ focusable = true }, 60) end)
-  if ok3 and type(all) == 'table' then
-    for _, item in ipairs(all) do
-      if item ~= row and item.role ~= 'button' then
-        local own = item.contentDescription
-        if type(own) ~= 'string' or own == '' then own = item.text end
-        if type(own) == 'string' and own ~= '' then return item end
-      end
+  return nil
+end
+
+-- Первое приложение в списке обновлений. Подпись «Доступные обновления» — это
+-- отдельный TextView рядом со списком, а не его родитель, поэтому от подписи
+-- поднимаемся к общим родителям и там ищем список (role = list).
+local function firstUpdateApp(label)
+  local node = label
+  for _ = 1, 5 do
+    node = parentOf(node)
+    if not node then break end
+    local ok, list = pcall(function() return node:find({ role = 'list' }) end)
+    if ok and list then
+      local item = firstFocusableOf(list)
+      if item then return item end
     end
   end
-  return label or row
+  -- Запасной путь: первый список на экране, в котором есть фокусируемый элемент.
+  local ok, lists = pcall(function()
+    return sf.screen.findAll({ role = 'list' }, 10)
+  end)
+  if ok and type(lists) == 'table' then
+    for _, list in ipairs(lists) do
+      local item = firstFocusableOf(list)
+      if item then return item end
+    end
+  end
+  return nil
 end
 
 -- Кнопка проверки обновлений. Когда обновлений нет, фокус ставится на неё.
@@ -293,45 +302,49 @@ local function focusUpdates(force)
   local mine = generation
   sf.run(function()
     local ok, err = pcall(function()
-      -- Строки обновлений нет, а кнопка проверки уже видна: фокус на неё сразу,
-      -- без ожидания — так бывает, когда обновлений нет и экран дорисован.
-      if not labelNow() then
-        if focusCheckButton() then
-          checkShown = true
-          return
-        end
-      end
       local row, label = findRow(force and ENTER_TIMEOUT or APPEAR_TIMEOUT)
       if not row or mine ~= generation then return end
       -- «Все приложения обновлены»: обновлений нет, фокус на кнопку проверки.
       if isNoUpdatesText(label.text) then
-        if focusCheckButton() then
-          checkShown = true
-          return
-        end
+        if checkShown then return end
+        checkShown = true
+        if focusCheckButton() then return end
         -- Кнопки проверки нет — оставляем фокус на строке состояния.
-        if sameItem(sf.screen.focused(), row) then
-          shown = true
-          return
-        end
-        if focusNow(row, label) then
-          shown = true
+        if not sameItem(sf.screen.focused(), row) then
+          focusNow(row, label)
         end
         return
       end
       -- Есть обновления: фокус на первое приложение в списке, но только в
       -- первый раз — чтобы не дёргать его при каждом изменении содержимого.
-      local first = firstUpdateApp(row, label)
-      if sameItem(sf.screen.focused(), first) then
-        shown = true
-        return
+      -- Список может дорисоваться на мгновение позже заголовка, поэтому
+      -- несколько коротких попыток со свежим снимком подписи.
+      if shown then return end
+      local first
+      for attempt = 1, 5 do
+        if mine ~= generation then return end
+        local fresh = labelNow()
+        if fresh then
+          first = firstUpdateApp(fresh)
+          if first then break end
+        end
+        if attempt < 5 then sf.sleep(200) end
       end
-      if focusNow(first, first) then
-        shown = true
-        return
+      if first then
+        if sameItem(sf.screen.focused(), first) then
+          shown = true
+          checkShown = false
+          return
+        end
+        if focusNow(first, first) then
+          shown = true
+          checkShown = false
+          return
+        end
       end
       if focusNow(row, label) then
         shown = true
+        checkShown = false
         return
       end
       local text = describe(label or row)
@@ -348,18 +361,20 @@ local function checkAppeared()
     checkPending = false
     local label = labelNow()
     if not label then
-      -- Обновлений нет: фокус на кнопку проверки, но один раз — чтобы он не
-      -- отбирался при каждом изменении содержимого.
+      -- Заголовка обновлений нет — сбрасываем состояние, фокус не трогаем.
       shown = false
-      if not checkShown then
-        checkShown = true
-        focusCheckButton()
-      end
+      checkShown = false
       return
     end
-    checkShown = false
+    -- «Все приложения обновлены»: обновлений нет, фокус на кнопку проверки.
+    if isNoUpdatesText(label.text) then
+      if checkShown then return end
+      checkShown = true
+      focusCheckButton()
+      return
+    end
+    -- Есть обновления: фокус на первое приложение в списке.
     if shown then return end
-    shown = true
     focusUpdates(false)
   end, 600)
 end
@@ -394,8 +409,8 @@ sf.onCommand('focus_updates', function()
       if focusCheckButton() then return end
     end
     -- Есть обновления: фокус на первое приложение в списке.
-    local first = firstUpdateApp(row, label)
-    if focusNow(first, first) then return end
+    local first = firstUpdateApp(label)
+    if first and focusNow(first, first) then return end
     if focusNow(row, label) then return end
     local text = describe(label or row)
     if text then
@@ -410,4 +425,4 @@ sf.onCommand('focus_updates', function()
   sf.speak('Строка обновлений не найдена')
 end)
 
-print('Google Play: фокус на обновления, версия 1.2 загружена')
+print('Google Play: фокус на обновления, версия 1.3 загружена')
