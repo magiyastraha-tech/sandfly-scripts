@@ -1,18 +1,22 @@
--- Google Play: фокус на строку обновлений.
--- На экране «Управление устройством и приложениями» строка состояния обновлений
--- показывает счёт: «Доступны обновления» / «3 обновления ожидают скачивания.»
--- или, когда обновлений нет, «Нет доступных обновлений». Текст лежит во
--- вложенном TextView, а фокус берёт строка-контейнер (focusable), поэтому ищем
--- текст и поднимаемся к ближайшему фокусируемому родителю.
+-- Google Play: фокус на обновления.
+-- Два экрана:
+-- 1) «Управление устройством и приложениями» — строка со счётом обновлений
+--    («Доступны обновления» / «3 обновления ожидают скачивания.», или
+--    «Нет доступных обновлений» / «Все приложения обновлены»).
+--    Фокус ставится на эту строку (или на кнопку проверки, если обновлений нет).
+-- 2) Список обновлений (открывается нажатием на эту строку) — список приложений.
+--    Фокус ставится на первое приложение списка.
+-- Текст лежит во вложенных TextView, а фокус берёт строка-контейнер, поэтому
+-- ищем текст и поднимаемся к ближайшему фокусируемому родителю.
 
 local manifest = {
   id = 'wam.google-play-updates-focus',
   name = 'Slonobass Google Play',
   author = 'Алёшка',
-  version = '1.6',
+  version = '1.7',
   minApiVersion = 2,
   testedApiVersion = 5,
-  description = 'При открытии экрана обновлений Google Play фокус встаёт на строку со счётом обновлений (например, «3 обновления ожидают скачивания»); когда обновлений нет — на строку «Нет доступных обновлений» или на кнопку проверки. Ручной переход — команда «Перейти к обновлениям».',
+  description = 'При открытии экрана обновлений Google Play фокус встаёт на строку со счётом обновлений; на экране списка обновлений — на первое приложение; когда обновлений нет — на строку «Нет доступных обновлений» или на кнопку проверки. Ручной переход — команда «Перейти к обновлениям».',
   apps = { 'com.android.vending' },
   permissions = { 'screen', 'actions', 'speech', 'input' },
   commands = {
@@ -23,14 +27,14 @@ local manifest = {
       key = 'focusUpdates',
       type = 'switch',
       title = 'Фокус на обновления',
-      summary = 'При открытии экрана фокус встаёт на строку со счётом обновлений',
+      summary = 'При открытии экрана фокус встаёт на строку обновлений или на первое приложение списка',
       default = true,
     },
   },
 }
 
--- Подписи строки состояния обновлений. Разные регистры — из-за кириллицы
--- string.lower не работает, поэтому варианты добавляем вручную.
+-- Подписи строки состояния обновлений. Регистр кириллицы string.lower не
+-- понижает, поэтому варианты добавляем вручную.
 local TITLE_QUERIES = {
   { textContains = 'Доступны обновления' },
   { textContains = 'Доступные обновления' },
@@ -115,7 +119,66 @@ local function rowOf(node)
   return node
 end
 
--- Найти узел строки обновлений на экране прямо сейчас.
+-- Текст узла и всех потомков (описание и текст) одной строкой.
+local function deepText(node, depth)
+  if not node then return '' end
+  depth = depth or 0
+  local parts = {}
+  local own = node.contentDescription
+  if type(own) ~= 'string' or own == '' then own = node.text end
+  if type(own) == 'string' and own ~= '' then parts[#parts + 1] = own end
+  if depth < 6 then
+    local ok, kids = pcall(function() return node:children() end)
+    if ok and type(kids) == 'table' then
+      for _, k in ipairs(kids) do
+        local t = deepText(k, depth + 1)
+        if t ~= '' then parts[#parts + 1] = t end
+      end
+    end
+  end
+  return table.concat(parts, ' ')
+end
+
+-- Похоже ли на строку приложения в списке обновлений: в описании есть
+-- «… / 44 МБ / Обновлено 3 дня назад /».
+local function looksLikeAppRow(row)
+  if not row then return false end
+  if row.visible == false or row.enabled == false or row.role == 'button' then
+    return false
+  end
+  local t = deepText(row)
+  if t == '' then return false end
+  return t:find('Обновлено', 1, true) ~= nil
+end
+
+-- Первое приложение в списке обновлений: строка списка (role = list), у
+-- которой первый фокусируемый ребёнок похож на строку приложения.
+local function findFirstApp()
+  local okLists, lists = pcall(function() return sf.screen.findAll({ role = 'list' }, 10) end)
+  if not okLists or type(lists) ~= 'table' then return nil end
+  for _, list in ipairs(lists) do
+    local ok, kids = pcall(function() return list:children() end)
+    if ok and type(kids) == 'table' then
+      for _, row in ipairs(kids) do
+        if row.focusable and looksLikeAppRow(row) then
+          return row
+        end
+      end
+    end
+  end
+  -- Запасной путь: любой фокусируемый узел, похожий на строку приложения.
+  local okAll, rows = pcall(function()
+    return sf.screen.findAll({ focusable = true }, 200)
+  end)
+  if okAll and type(rows) == 'table' then
+    for _, row in ipairs(rows) do
+      if looksLikeAppRow(row) then return row end
+    end
+  end
+  return nil
+end
+
+-- Узел строки состояния обновлений на экране прямо сейчас.
 local function findStateNode()
   for _, query in ipairs(TITLE_QUERIES) do
     local ok, node = pcall(function() return sf.screen.find(query) end)
@@ -126,7 +189,7 @@ local function findStateNode()
   return nil
 end
 
--- Подождать строку обновлений (только из задачи).
+-- Подождать строку состояния (только из задачи).
 local function findState(timeout)
   local step = 300
   local rounds = math.max(1, math.floor((timeout or 0) / step))
@@ -160,9 +223,31 @@ end
 
 -- Основная установка фокуса.
 local function placeFocus(force)
+  -- Экран списка обновлений: фокус на первое приложение.
+  local first = findFirstApp()
+  if first then
+    if onNode(first, sf.screen.focused()) then return true end
+    if focusOnce(first) then return true end
+    return false
+  end
   local node = findState(force and ENTER_TIMEOUT or APPEAR_TIMEOUT)
   if not node then return false end
   local text = node.text or ''
+  -- Заголовок списка «Доступные обновления (3)»: строки могли ещё не появиться.
+  if text:find('Доступные обновления', 1, true) and text:find('(', 1, true) then
+    for _ = 1, 12 do
+      sf.sleep(300)
+      local f = findFirstApp()
+      if f then
+        if onNode(f, sf.screen.focused()) then return true end
+        if focusOnce(f) then return true end
+        return false
+      end
+    end
+    local row = rowOf(node)
+    return focusOnce(row) or focusOnce(node)
+  end
+  -- Экран со строкой состояния обновлений.
   if isNoUpdatesText(text) then
     if focusCheckButton() then return true end
   end
@@ -226,4 +311,4 @@ sf.onCommand('focus_updates', function()
   end
 end)
 
-print('Google Play: фокус на обновления, версия 1.6 загружена')
+print('Google Play: фокус на обновления, версия 1.7 загружена')
