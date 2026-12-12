@@ -1,32 +1,32 @@
--- КИБЕРПОРТАЛ БС (com.cybportal.bs): доступность главного экрана.
+-- КИБЕРПОРТАЛ БС (com.cybportal.bs): доступный главный экран.
 --
--- Один переключатель ВПН. Фокус встаёт на него при открытии приложения и сразу
--- называет состояние: «ВПН подключён, кнопка». Двойное касание переключает,
--- а когда состояние меняется, скрипт говорит об этом сам — неважно, нажали
--- переключатель, кнопку в меню действий или приложение подключилось само.
+-- Версия 2.1 — уточнения после сборки 2.0:
+--   * кнопка поддержки и трафик скрываются только по своим id, а не по слову
+--     на всём экране: иначе «Поддержать» пропадала бы и на экране поддержки;
+--   * режимы выбора сервера получили явные правила — читаются строкой целиком
+--     и с ролью кнопки, даже если в новой сборке строка не фокусируется;
+--   * выбранный сервер называется вместе с режимом, а заголовок панели — ещё
+--     и с пингом;
+--   * команда «перейти к выбору сервера» умеет найти панель и тогда, когда
+--     заголовок в дереве отсутствует.
 --
--- Версия 1.3 — из обхода убран трафик (подпись и значения), а после
--- включения ВПН называется выбранная категория или режим из панели выбора
--- сервера («Автоматически», «Лучший сервер» и т. п.), а не страна.
---
--- Версия 1.2 — кнопка поддержки вверху экрана («Поддержать проект»,
--- btn_coffee_tip) убрана из обхода свайпа совсем, а не только переименована.
---
--- Версия 1.1 — под новый интерфейс приложения: нижние вкладки переехали на
--- land_nav_vpn и land_nav_settings, над переключателем появилась надпись
--- «СТАРТ», в заголовке панели — «УЗЕЛ» и пинг узла, а трафика на главном
--- экране больше нет. Причёсано всё остальное: декоративные надписи убраны из
--- обхода, строки выбора сервера читаются целиком, режимы и страны названы
--- по-русски, флаг из названия страны убран, вкладки названы словами.
+-- Версия 2.0 — переписано под новую сборку приложения:
+--   * переключатель ВПН остаётся главным: при открытии фокус встаёт на него,
+--     он сам называет состояние и сообщает о подключении/отключении;
+--   * панель выбора сервера читается по-человечески: режим/узел, пинг, список
+--     стран и серверов — целыми строками;
+--   * нижние вкладки не переименовываются в «вкладки», а называются просто
+--     «VPN» и «Настройки»;
+--   * декоративные надписи, трафик и кнопка поддержки убраны из обхода.
 
 local manifest = {
   id = 'cyberportal-vpn',
   name = 'Slonobass КИБЕРПОРТАЛ БС',
-  version = '1.4',
-  author = 'magiyastraha',
+  version = '2.1',
+  author = 'Алёшка',
   minApiVersion = 5,
   testedApiVersion = 5,
-  description = 'Один переключатель ВПН, который сам называет состояние и говорит о подключении и отключении. После подключения называет выбранную категорию или режим. Убирает из обхода декоративные надписи, дублирующие элементы, трафик и кнопку поддержки вверху экрана, читает строки списка серверов целиком, называет пинг узла и вкладки по-русски.',
+  description = 'Один переключатель ВПН: при открытии фокус встаёт на него, он сам называет состояние и сообщает о подключении и отключении. Панель выбора сервера читается по-человечески: режим, узел, пинг, страны и серверы — целыми строками. Декоративные надписи, трафик и кнопка поддержки убраны из обхода. Нижние вкладки называются «VPN» и «Настройки».',
   apps = { 'com.cybportal.bs' },
   permissions = { 'screen', 'actions', 'speech', 'input' },
   settings = {
@@ -52,11 +52,13 @@ local manifest = {
     { id = 'action_panel_label', hide = true },
     { match = { text = 'N' }, hide = true },
 
-    -- Трафик не нужен в обходе: убираем и подпись, и значения целиком.
+    -- Трафик: строка со значениями и её подпись. Скрываем по id и по точному
+    -- тексту подписи, а не по слову «трафик» на всём экране.
     { id = 'traffic_stats_text', hide = true },
-    { match = { textContains = 'Трафик' }, hide = true },
+    { match = { text = 'ТРАФИК' }, hide = true },
+    { match = { text = 'Трафик' }, hide = true },
 
-    -- Номера режимов выбора сервера: «01» перед названием ничего не добавляет.
+    -- Номера режимов: «01» перед названием ничего не добавляет.
     { match = { text = '01' }, hide = true },
     { match = { text = '02' }, hide = true },
     { match = { text = '03' }, hide = true },
@@ -65,19 +67,30 @@ local manifest = {
     -- Лампочка внутри переключателя дублирует его отдельной остановкой.
     { id = 'power_icon', hide = true },
 
-    -- Состояние теперь живёт на самом переключателе, отдельная строка лишняя.
+    -- Состояние живёт на самом переключателе, отдельная строка лишняя.
     { id = 'status_text', hide = true },
 
     -- Сам переключатель: одно имя, один элемент, одно нажатие.
-    { id = 'vpn_toggle', label = 'ВПН', role = 'button', group = true },
+    {
+      id = 'vpn_toggle',
+      label = 'ВПН',
+      role = 'button',
+      group = true,
+      hint = 'Двойное касание включает или отключает ВПН',
+    },
 
-    -- Кнопка поддержки вверху экрана: убираем из обхода целиком, чтобы свайп
-    -- шёл сразу по делу. Запасное правило — по слову в имени/описании, если
-    -- id в новой сборке сменится.
+    -- Кнопка поддержки вверху: только по своему id. По слову «Поддерж» её
+    -- скрывать нельзя — на экране поддержки есть своя, нужная кнопка.
     { id = 'btn_coffee_tip', hide = true },
-    { match = { textContains = 'Поддерж' }, hide = true },
 
-    -- Панель выбора сервера: заголовок читается целиком и одним элементом.
+    -- Режимы выбора сервера: строка читается целиком, режим — кнопка.
+    { id = 'mode_automatic', group = true, role = 'button' },
+    { id = 'mode_performance', group = true, role = 'button' },
+    { id = 'mode_reliability', group = true, role = 'button' },
+    { id = 'mode_whitelist_ru', group = true, role = 'button' },
+
+    -- Панель выбора сервера: контейнеру даём имя, чтобы не читалась склейка
+    -- всего содержимого; заголовок читается своим голосом из onFocus.
     { id = 'bottom_sheet', label = 'Панель выбора сервера' },
     { id = 'bottom_sheet_header', label = 'Выбор сервера', group = true },
 
@@ -86,8 +99,8 @@ local manifest = {
     { id = 'countries_header', heading = true },
     { id = 'servers_header', heading = true },
 
-    -- Строки стран, серверов и режимов: своего текста у них нет, поэтому
-    -- читаем строку целиком, а не четыре отдельных куска без контекста.
+    -- Строки режимов, стран и серверов: читаем строку целиком, одним элементом,
+    -- а не четырьмя кусками без контекста.
     {
       activity = 'MainActivity',
       match = {
@@ -103,28 +116,23 @@ local manifest = {
     {
       activity = 'MainActivity',
       match = { className = 'ScrollView' },
-      label = 'Список серверов и стран',
+      label = 'Список стран и серверов',
       hint = 'Проведите двумя пальцами, чтобы прокрутить',
     },
 
-    -- Вкладки внизу: сама вкладка названа словами, а картинка и подпись
-    -- внутри неё — дубли, их из обхода убираем.
-    { id = 'land_nav_vpn', label = 'Вкладка ВПН' },
-    { id = 'land_nav_settings', label = 'Вкладка Настройки' },
-    { match = { text = 'VPN', inside = { id = 'land_nav_vpn' } }, hide = true },
-    { match = { contentDescription = 'VPN', inside = { id = 'land_nav_vpn' } }, hide = true },
-    { match = { text = 'НАСТРОЙКИ', inside = { id = 'land_nav_settings' } }, hide = true },
-    { match = { contentDescription = 'Настройки', inside = { id = 'land_nav_settings' } }, hide = true },
+    -- Нижние вкладки: просто «VPN» и «Настройки», без слова «вкладка».
+    { id = 'land_nav_vpn', label = 'VPN', group = true },
+    { id = 'land_nav_settings', label = 'Настройки', group = true },
   },
   commands = {
     { id = 'vpn-toggle', title = 'ВПН: включить или отключить' },
     { id = 'vpn-status', title = 'ВПН: сообщить состояние' },
+    { id = 'vpn-focus', title = 'ВПН: перейти к переключателю' },
     { id = 'vpn-server', title = 'ВПН: перейти к выбору сервера' },
   },
   navigation = {
     { title = 'ВПН: переключатель', id = 'vpn_toggle' },
     { title = 'ВПН: выбор сервера', id = 'bottom_sheet_header' },
-    { title = 'ВПН: режим выбора', match = { text = 'Режим выбора сервера' } },
     { title = 'ВПН: страны', id = 'countries_header' },
     { title = 'ВПН: серверы', id = 'servers_header' },
   },
@@ -140,8 +148,8 @@ local PING_ID = 'exit_node_ping'
 local EXIT_HINT_ID = 'connection_instruction'
 
 -- Состояние ВПН, последнее прочитанное с экрана: «Подключено», «Отключено»
--- или что-то промежуточное вроде «Подключение». В onFocus искать нельзя —
--- на ответ тридцать миллисекунд, — поэтому состояние приходит из кэша.
+-- или промежуточное. В onFocus искать нельзя — на ответ тридцать миллисекунд,
+-- поэтому состояние берётся из кэша.
 local state = nil
 
 -- Что уже объявлено голосом: чтобы одно и то же не звучало дважды.
@@ -166,6 +174,12 @@ local function hasId(item, name)
   return id ~= nil and id:find(name, 1, true) ~= nil
 end
 
+local function parentOf(item)
+  local ok, parent = pcall(function() return item:parent() end)
+  if ok then return parent end
+  return nil
+end
+
 local function findById(id)
   local ok, item = pcall(function() return sf.screen.find({ id = id }) end)
   if ok then return item end
@@ -179,8 +193,8 @@ local function textOf(id)
 end
 
 -- Нажимает элемент: обычное нажатие, затем касание средствами доступности,
--- в конце — тычок пальцем по центру. Не всякий самодельный переключатель
--- понимает все три, поэтому пробуем по очереди.
+-- в конце — тычок пальцем по центру. Самодельный переключатель может понимать
+-- не всякий способ, поэтому пробуем по очереди.
 local function press(item)
   local ok, clicked = pcall(function() return item:click() end)
   if ok and clicked then return true end
@@ -198,8 +212,7 @@ local function press(item)
   return false
 end
 
--- В новом интерфейсе перед подсказкой появилась стрелка «◀». В UTF-8 это
--- три байта, и диктор читает их как «треугольник», если не убрать.
+-- Стрелки «◀» и «▶» в UTF-8 занимают по три байта и читаются как «треугольник».
 local ARROW_LEFT = '\226\151\128'
 local ARROW_RIGHT = '\226\150\184'
 
@@ -209,8 +222,7 @@ local function stripArrows(value)
   return value
 end
 
--- Флаг страны — два символа подряд из диапазона regional indicators, восемь
--- байт в UTF-8. Android читает их по-разному, иногда никак; убираем.
+-- Флаг страны — два regional indicator подряд, восемь байт в UTF-8. Убираем.
 local function countryOf(text)
   if not text then return nil end
   local value = text
@@ -222,9 +234,8 @@ local function countryOf(text)
   return value
 end
 
--- Поле connection_instruction теперь двуликое: при подключении в нём страна
--- выхода, а при отключении — подсказка «Нажми кнопку слева». Подсказку
--- читаем как есть, без приставки «Страна».
+-- connection_instruction двуликий: при подключении в нём страна выхода, при
+-- отключении — подсказка «Нажми кнопку слева». Подсказку читаем как есть.
 local function isHint(value)
   if not value then return false end
   return value:find('ажми', 1, true) ~= nil
@@ -238,8 +249,8 @@ local function looksLikeCode(value)
   return value:match('^[%u%d%.%-]+$') ~= nil
 end
 
--- Состояние словами. Промежуточные надписи приложения тоже переводим: пока
--- идёт подключение, полезно слышать, что оно идёт, а не молчание.
+-- Состояние словами. Промежуточные надписи тоже переводим: пока идёт
+-- подключение, полезно слышать, что оно идёт, а не молчание.
 local function msgFor(text)
   if not text or text == '' then return nil end
   if text:find('Отключено', 1, true) then return 'ВПН отключён' end
@@ -257,9 +268,8 @@ local function stateSpeech()
   return 'ВПН'
 end
 
--- Заголовок панели называет выбранный режим или узел: «Надёжно, наиболее
--- стабильный». Если вместо подписи стоит код сервера, он не нужен — название
--- уже сказано.
+-- Заголовок панели называет выбранный режим или узел: «Автоматически, лучший
+-- сервер, пинг 56 мс». Код сервера не повторяем — название уже сказано.
 local function headerSpeech()
   local parts = {}
   if serverName and serverName ~= '' then
@@ -281,9 +291,16 @@ local function announce(text)
   if not message or message == announced then return end
   announced = message
   if sf.settings.get('announce') == false then return end
-  -- После подключения называем выбранную категорию или режим, а не страну.
-  if message == 'ВПН подключён' and serverName and serverName ~= '' then
-    message = message .. ', ' .. serverName
+  -- После подключения называем режим/узел и страну выхода, если они известны.
+  if message == 'ВПН подключён' then
+    local parts = {}
+    if serverName and serverName ~= '' then parts[#parts + 1] = serverName end
+    if country and country ~= '' and country ~= serverName then
+      parts[#parts + 1] = country
+    end
+    if #parts > 0 then
+      message = message .. ', ' .. table.concat(parts, ', ')
+    end
   end
   sf.speak(message, { interrupt = false })
 end
@@ -376,18 +393,21 @@ local function toggleVpn()
   look()
 end
 
--- Есть ли у элемента настоящий фокус. У корня окна родителя нет, и его
--- «фокус» — это просто отсутствие фокуса где-либо.
-local function hasRealFocus(item)
-  if not item then return false end
-  local parent = nil
-  pcall(function() parent = item:parent() end)
-  return parent ~= nil
+-- Лежит ли элемент внутри прокручиваемого списка серверов.
+local function inScrollView(item)
+  local cur = item
+  for _ = 1, 12 do
+    if not cur then return false end
+    local cn = cur.className
+    if type(cn) == 'string' and cn:find('ScrollView', 1, true) then return true end
+    cur = parentOf(cur)
+  end
+  return false
 end
 
--- При открытии приложение может оставить фокус где угодно или нигде. Если
--- нигде или на скрытой строке состояния — переводим на переключатель, чтобы
--- первое, что слышно, было состояние и способы нажать.
+-- При открытии приложение может оставить фокус на заголовке панели или нигде.
+-- Переводим на переключатель, но не отбираем фокус, если человек уже листает
+-- список серверов.
 local function focusToggle()
   if sf.settings.get('jump') == false then return end
 
@@ -395,18 +415,14 @@ local function focusToggle()
   if not toggle then return end
 
   local focused = sf.screen.focused()
-  if focused and hasRealFocus(focused)
-      and not hasId(focused, STATUS_ID)
-      and not hasId(focused, TOGGLE_ID)
-      and not hasId(focused, POWER_ID) then
-    return
-  end
+  if focused and hasId(focused, TOGGLE_ID) then return end
+  if focused and inScrollView(focused) then return end
 
-  pcall(function() return toggle:focus() end)
+  pcall(function() toggle:showOnScreen() end)
+  pcall(function() toggle:focus() end)
 end
 
--- Голос элемента в фокусе. Всё, что здесь нужно, уже лежит в переменных:
--- на ответ у хука тридцать миллисекунд, искать по экрану тут нельзя.
+-- Голос элемента в фокусе: всё нужное уже в переменных.
 sf.onFocus(function(item, text)
   if hasId(item, TOGGLE_ID) or hasId(item, POWER_ID) then
     return { speak = stateSpeech() .. ', кнопка' }
@@ -420,6 +436,16 @@ sf.onFocus(function(item, text)
     local speech = headerSpeech()
     if speech then return { speak = speech } end
     return nil
+  end
+
+  if hasId(item, SERVER_NAME_ID) then
+    local name = countryOf(item.text) or serverName
+    if not name then return nil end
+    if serverCount and serverCount ~= '' and serverCount ~= name
+        and not looksLikeCode(serverCount) then
+      return { speak = name .. ', ' .. serverCount }
+    end
+    return { speak = name }
   end
 
   if hasId(item, PING_ID) then
@@ -440,8 +466,8 @@ sf.onFocus(function(item, text)
   return nil
 end)
 
--- Приложение меняет надпись состояния само, и это ловит именно здесь: путь
--- неважен — своё нажатие, двойное касание по переключателю или автосоединение.
+-- Приложение меняет надпись состояния само — ловим здесь, независимо от того,
+-- нажали мы переключатель, коснулись его или приложение подключилось само.
 sf.onContentChange(function(event)
   local node = event and event.node
   if not node then return end
@@ -498,32 +524,46 @@ sf.onCommand('vpn-status', function()
   sf.speak(message)
 end)
 
+sf.onCommand('vpn-focus', function()
+  local toggle = findById(TOGGLE_ID)
+  if not toggle then
+    sf.speak('Переключатель ВПН не найден')
+    return
+  end
+  pcall(function() toggle:showOnScreen() end)
+  pcall(function() toggle:focus() end)
+end)
+
 sf.onCommand('vpn-server', function()
+  -- Обычно панель уже в дереве: у неё есть заголовок. Если заголовка нет,
+  -- идём к выбранному серверу на главном экране — это та же панель.
   local header = findById(HEADER_ID)
+    or findById(SERVER_NAME_ID)
+    or findById('bottom_sheet')
   if not header then
     sf.speak('Выбор сервера не найден')
     return
   end
-  pcall(function() return header:showOnScreen() end)
-  pcall(function() return header:focus() end)
+  pcall(function() header:showOnScreen() end)
+  pcall(function() header:focus() end)
 end)
 
--- Приложение ушло на передний план или скрипт только что загрузился: читаем
--- состояние сразу и ещё раз чуть позже, если экран ещё дорисовывался.
+-- Приложение на переднем плане: читаем состояние сразу и ещё раз чуть позже,
+-- если экран дорисовывался, и переводим фокус на переключатель.
 sf.onAppEnter(function(event)
   if event and event.package and event.package ~= 'com.cybportal.bs' then return end
 
   refresh()
   sf.setTimeout(function()
     refresh()
-  end, 500)
+  end, 400)
   sf.setTimeout(function()
     refresh()
     focusToggle()
-  end, 900)
+  end, 800)
   sf.setTimeout(function()
     focusToggle()
-  end, 1800)
+  end, 1600)
 end)
 
-print('КИБЕРПОРТАЛ БС: доступный главный экран, версия 1.3 загружена')
+print('КИБЕРПОРТАЛ БС: доступный главный экран, версия 2.1 загружена')
