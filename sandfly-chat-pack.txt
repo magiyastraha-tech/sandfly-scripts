@@ -8,7 +8,7 @@ SANDFLY. НАБОР ДЛЯ НАПИСАНИЯ СКРИПТОВ В ЛЮБОМ Ч�
 всегда идёт раздел «ПРАВИЛА ДЛЯ МОДЕЛИ», затем справочник API.
 
 Справочник в разделе 2 сверен с официальным docs/scripting.md (API v8, ветка
-master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 12 декабря
+master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 15 декабря
 2026. Версии 2–8 только добавляют к версии 1: старый код не ломается. Если этот
 файл расходится с официальным — прав официальный.
 
@@ -232,6 +232,9 @@ There is NO `sf.screen.tree` or `sf.screen.items`: build a tree with
 `swipe(x1, y1, x2, y2, ms)`, `gesture(strokes)`, `lock(ms)` / `unlock()`;
 `sf.keys.type(text)`, `sf.keys.press('enter tab down ...')` (needs Shizuku),
 `sf.keys.passAll(on)`.
+A touch starts only once no finger is on the screen: a hold-gesture command
+touches after the finger lifts; if a finger stays down 10 s, the touch isn't
+made and gives `false`.
 
 ## Storage, settings, timers
 
@@ -266,8 +269,11 @@ Play build.
 `sf.ui.prompt(title, {text, hint})` -> text or nil,
 `sf.ui.choose(title, choices, {selected})`, `sf.ui.text(title, text)`,
 `sf.ui.dialog(form)`, `sf.ui.window(form)`.
+`sf.ui.choose`: 1 to 5,000 choices (500 before SandFly 27.0).
 Form = `{ title, items, onClose, activity }`; item types: `label`, `heading`,
-`edit`, `switch`, `list`, `items`, `slider`, `button`. Form methods:
+`edit`, `switch`, `list`, `items`, `slider`, `button`. `list`/`items` take up
+to 5,000 entries (500 before SandFly 27.0); a `list` or `items` item taller
+than the form scrolls inside it. Form methods:
 `form:get/values/set/close/wait/add/remove/focus/setTitle`.
 `activity = true` (API 8) opens the form in its own activity with a recent-apps
 entry; only from a command, a script action or a form item, not from hooks or
@@ -330,6 +336,9 @@ over the on-screen braille keyboard, and its touches reach the app under it.
 `sf.onCommand(id, fn)`; `event.via` is `'gesture'`, `'keys'`, `'menu'`,
 `'control'` or `'command'`; return `false` to let the app have the gesture/keys.
 `sf.bind(id, {gesture=...})`, `sf.unbind(id, ...)` (needs `input`).
+Gestures include `holdThen*` / `holdInTopHalfThen*` (and other halves and
+quarters), `swipe*AndHold`, three-part and two-stroke swipes; the full list is
+in the official doc under Gestures.
 
 ## Reading controls with actions (API 8)
 
