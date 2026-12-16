@@ -18,7 +18,7 @@
 local manifest = {
   id = 'slonobass.gesture-translator',
   name = 'Slonobass Google переводчик',
-  version = '1.2',
+  version = '1.3',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 8,
@@ -515,10 +515,9 @@ local function performTranslate(getSource, emptyMessage)
       pcall(sf.clipboard.set, result)
     end
 
-    -- «Перевод:» — по-русски, сам перевод — голосом языка перевода,
-    -- чтобы английский или китайский текст не читался русскими правилами.
-    sf.speak('Перевод:', { interrupt = true })
-    sf.speak(result, { language = to })
+    -- Сам перевод — голосом языка перевода, чтобы английский или китайский
+    -- текст не читался русскими правилами. Перебиваем то, что звучало до жеста.
+    sf.speak(result, { interrupt = true, language = to })
   end)
   busy = false
   if not ok then
@@ -542,4 +541,4 @@ sf.onCommand('translate_clipboard', function()
   end, 'Буфер обмена пуст')
 end)
 
-print('Google переводчик: версия 1.2 загружена')
+print('Google переводчик: версия 1.3 загружена')
