@@ -1,4 +1,4 @@
--- Slonobass Перевод по жесту — скрипт для SandFly.
+-- Slonobass Google переводчик — скрипт для SandFly.
 --
 -- Переводит текст в фокусе по команде (команду назначают на жест или клавиши
 -- в SandFly). Язык оригинала и язык перевода выбираются в настройках скрипта.
@@ -17,8 +17,8 @@
 
 local manifest = {
   id = 'slonobass.gesture-translator',
-  name = 'Slonobass Перевод по жесту',
-  version = '1.1',
+  name = 'Slonobass Google переводчик',
+  version = '1.2',
   author = 'Алёшка',
   minApiVersion = 2,
   testedApiVersion = 8,
@@ -506,7 +506,7 @@ local function performTranslate(getSource, emptyMessage)
 
     local result, why = translateText(text, from, to)
     if not result then
-      print('Перевод по жесту: не удалось перевести: ' .. tostring(why))
+      print('Google переводчик: не удалось перевести: ' .. tostring(why))
       sf.speak('Не удалось перевести. Проверьте подключение к интернету.', { interrupt = true })
       return
     end
@@ -522,7 +522,7 @@ local function performTranslate(getSource, emptyMessage)
   end)
   busy = false
   if not ok then
-    print('Перевод по жесту: ошибка: ' .. tostring(err))
+    print('Google переводчик: ошибка: ' .. tostring(err))
     pcall(sf.speak, 'Ошибка перевода. Подробности в журнале скрипта.', { interrupt = true })
   end
 end
@@ -542,4 +542,4 @@ sf.onCommand('translate_clipboard', function()
   end, 'Буфер обмена пуст')
 end)
 
-print('Перевод по жесту: Google Перевод по жесту, версия 1.1 загружена')
+print('Google переводчик: версия 1.2 загружена')
