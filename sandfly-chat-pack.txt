@@ -7,9 +7,9 @@ SANDFLY. НАБОР ДЛЯ НАПИСАНИЯ СКРИПТОВ В ЛЮБОМ Ч�
 Если чат обрезает длинный текст, вставляй частями по разделам, но первым
 всегда идёт раздел «ПРАВИЛА ДЛЯ МОДЕЛИ», затем справочник API.
 
-Справочник в разделе 2 сверен с официальным docs/scripting.md (API v8, ветка
-master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 15 декабря
-2026. Версии 2–8 только добавляют к версии 1: старый код не ломается. Если этот
+Справочник в разделе 2 сверен с официальным docs/scripting.md (API v10, ветка
+master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 20 декабря
+2026. Версии 2–10 только добавляют к версии 1: старый код не ломается. Если этот
 файл расходится с официальным — прав официальный.
 
 ================================================================
@@ -64,14 +64,14 @@ master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 15
     причину. Сомневаешься — бери официальный docs/scripting.md, не додумывай.
 
 ================================================================
-РАЗДЕЛ 2. СПРАВОЧНИК API SANDFLY (версия API 8, Lua 5.4)
+РАЗДЕЛ 2. СПРАВОЧНИК API SANDFLY (версия API 10, Lua 5.4)
 ================================================================
 
-# SandFly scripts — compact API reference (API version 8, Lua 5.4)
+# SandFly scripts — compact API reference (API version 10, Lua 5.4)
 
-Official full text: github.com/aaron-gh/SandFly -> docs/scripting.md (API v8,
+Official full text: github.com/aaron-gh/SandFly -> docs/scripting.md (API v10,
 branch master). Examples: docs/scripting/examples. This pack is a condensed,
-verified subset. Versions 2–8 only add to version 1: nothing in a version 1
+verified subset. Versions 2–10 only add to version 1: nothing in a version 1
 script has changed, so old code stays valid.
 
 A script is one file `main.lua` (up to 1 MB). It must start with a manifest table
@@ -84,7 +84,7 @@ local manifest = {
   version = '1.0',                  -- raise it with every change
   author = 'Author',                -- required
   minApiVersion = 6,                -- required; the highest version marked on anything the script uses
-  testedApiVersion = 8,             -- required; highest API you tested with
+  testedApiVersion = 10,             -- required; highest API you tested with
   description = 'What it does.',    -- shown before install
   apps = { 'com.example.app' },     -- omit to run in every app
   permissions = { 'screen', 'actions', 'speech' },
@@ -110,7 +110,7 @@ title), `keepLoaded` (stay loaded with the screen off; for scripts without
 
 ## Permissions
 
-- `screen` — read the screen, hooks with items, `sf.screen`, `sf.app()`, `sf.speech.last()`.
+- `screen` — read the screen, hooks with items, `sf.screen`, `sf.app()`, `sf.speech.last()`, `item:math()`, `item:chart()`, `sf.chart.explore`.
 - `actions` — click, scroll, type, move focus, `sf.touch`, `sf.keys`.
 - `speech` — `sf.speak`, `sf.message`, speech-changing hooks, rules.
 - `input` — command `gesture`/`keys`/`menu`/`control`, `navigation`, `readingControls`, `sf.bind`, `sf.unbind`, `onActions`, `sf.commands.run`, `sf.keys.passAll`. Since API 6 a command with only `id` and `title` needs no permission.
@@ -172,9 +172,15 @@ Methods: `item:parent()`, `item:children()`, `item:child(i)`, `item:find(q)`,
 `item:setText(t)`, `item:setSelection(a,b)`, `item:moveCursor(unit, dir, extend)`,
 `item:setProgress(v)`, `item:scrollTo(row, col)`, `item:nextHtmlElement(el, dir)`,
 `item:perform('expand'|'collapse'|'dismiss'|'showOnScreen'|... , args)`,
-`item:tap()`, `item:doubleTap()`, `item:longPress(ms)`.
+`item:tap()`, `item:doubleTap()`, `item:longPress(ms)`, `item:math()` and
+`item:chart()` (API 9, need `screen`; see Math and science).
 An item is a snapshot: call `item:refresh()` after the screen changes. SandFly
 keeps the last 500 items; an older one raises "That item is no longer available".
+API 10: items given to `onFocus`, `onActions` and reading controls with actions
+fetch each field on first use, so a field first used after `item:refresh()` (or
+after another call gave the same item) has the newer value; `rawget`/`next` give
+only fields used so far, `pairs`/`json.encode` give all; a field first used after
+the item was dropped from the last 500 is `nil`.
 
 ## Hooks
 
@@ -194,12 +200,28 @@ sf.onClick(function(e) end); sf.onLongClick(function(e) end)
 sf.onInputFocus(function(e) end)
 sf.onButton(function(key) end)            -- button setting pressed
 sf.onSettingChange(function(key, value) end)
+sf.onAudioDevice(function(e) end)         -- API 9: { name, type, connected }; no permission
 sf.onActions(function(item) return { { title = '...', first = true, run = function() ... end } } end)
 sf.onReadingControl(id, fn)               -- API 8: actions of a reading control
 sf.onCommand('command_id', function(event) end)  -- event.node, event.via, event.direction
 ```
 
 A hook returns a function that removes it: `local stop = sf.onFocus(fn); stop()`.
+
+Filters (API 10): `sf.onFocus(filter, fn)` and `sf.onActions(filter, fn)` call
+`fn` only for items whose id the filter takes, and SandFly doesn't call the
+script at all for an item no function takes. Filter: `{ id = text|[texts],
+idContains = text|[texts] }`, at least one key, up to 100 texts each; `id`
+without a colon is compared with the part after `:id/`; `idContains` is a
+case-sensitive contains. An item without an id, or every item without the
+`screen` permission, is not taken. Without a filter the function is called for
+every item.
+
+`sf.onAudioDevice(e)` (API 9, no permission, works with the screen off): about
+1.5 s after an audio output (Bluetooth, wired/USB) connects or disconnects;
+outputs already connected at SandFly start don't count, nor a disconnect+connect
+within that time. `e = { name, type = 'bluetooth'|'wired', connected }`,
+`connected=false` on disconnect.
 
 Speech hooks (`onFocus`, `onSpeech`, `onNotification`, `onAnnouncement`) return
 text, `{speak=text}`, `{before=,after=}`, `false` or `{silent=true}`. They must
@@ -232,9 +254,9 @@ There is NO `sf.screen.tree` or `sf.screen.items`: build a tree with
 `swipe(x1, y1, x2, y2, ms)`, `gesture(strokes)`, `lock(ms)` / `unlock()`;
 `sf.keys.type(text)`, `sf.keys.press('enter tab down ...')` (needs Shizuku),
 `sf.keys.passAll(on)`.
-A touch starts only once no finger is on the screen: a hold-gesture command
-touches after the finger lifts; if a finger stays down 10 s, the touch isn't
-made and gives `false`.
+On Android 13+ a touch starts only once no finger is on the screen: a
+hold-gesture command touches after the finger lifts; if a finger stays down
+10 s, the touch isn't made and gives `false`.
 
 ## Storage, settings, timers
 
@@ -262,6 +284,29 @@ Play build.
 `sf.text.edit(text, edits)` -> `{text=...}` / `{silent=true}` / `nil`. Edits:
 `remove`, `replace`, `removeRepeats`, `removeParts`, `keepParts`, `say`,
 `before`, `after`, `silence`; `regex = true` and `$1` are supported.
+
+## Math and science (API 9)
+
+No permission, except `item:math()`, `item:chart()` and `sf.chart.explore`
+(need `screen`). Math in any form SandFly reads: LaTeX (with/without `$`,
+`\ce{}` chemistry, `\SI{}{}` units), typed (`x^2/2`), words, or Nemeth braille.
+Texts cut at 20,000 characters.
+`sf.math.parse(text)` -> `{ latex, speech, nemeth, ueb, text }` (`nil` if
+empty); `sf.math.latex/speak/nemeth/ueb/text(text)` give one field
+(`math.speak` gives the words, doesn't say them); `sf.math.find(text)` ->
+`{ { start, stop, latex, speech } }` (1-based, with delimiters);
+`sf.math.has(text)` -> boolean (LaTeX, ²/√ chars, or an equation);
+`item:math()` -> parse of the MathML/text math of an item, or `nil`.
+`sf.science.sequences(text)` -> `{ { kind='dna'|'rna'|'protein', residues,
+summary, gc } }` (letters without spaces/numbers; `gc` percent);
+`sf.science.protein(text)` -> protein of the first DNA/RNA sequence in
+one-letter codes, to the first stop codon.
+`item:chart()` -> `{ kind='bar'|'line'|'pie'|'scatter'|'unknown', title, x, y,
+series = { { name, points = { { label, value, text } } } } }` or `nil`
+(image charts aren't read); `sf.chart.parse(text)` -> chart of labelled
+values (`'Jan: 32, Feb: 40'`) or `nil`; `sf.chart.summary(chart)` -> spoken
+summary (kind, points, lowest/highest, trend); `sf.chart.explore(chart)`
+starts the explorer on the focused item, `false` if none is focused.
 
 ## Dialogs and windows (need `dialogs`)
 
@@ -337,8 +382,14 @@ over the on-screen braille keyboard, and its touches reach the app under it.
 `'control'` or `'command'`; return `false` to let the app have the gesture/keys.
 `sf.bind(id, {gesture=...})`, `sf.unbind(id, ...)` (needs `input`).
 Gestures include `holdThen*` / `holdInTopHalfThen*` (and other halves and
-quarters), `swipe*AndHold`, three-part and two-stroke swipes; the full list is
-in the official doc under Gestures.
+quarters), `swipe*AndHold`, three-part and two-stroke swipes, plus back taps
+and shake (`backDoubleTap`, `backTripleTap`, `backQuadrupleTap`, `shake`, from
+the accelerometer, only while used); the full list is in the official doc under
+Gestures. An unknown gesture name in a manifest is refused, and `sf.bind`
+raises an error for one. Script gestures come before SandFly's in the order of
+**Gestures > Gesture order** (default: after the gesture profile, before
+**Gestures on items**, **Gestures in apps** and the **Gestures** screen); the
+**Turn all scripts on or off** gesture never goes to scripts.
 
 ## Reading controls with actions (API 8)
 
@@ -405,7 +456,7 @@ local manifest = {
   version = '1.0',
   author = 'Алёшка',
   minApiVersion = 6,
-  testedApiVersion = 8,
+  testedApiVersion = 10,
   description = 'При открытии приложения фокус встаёт на первую строку списка. В настройках — переключатель, в командах скрипта — ручной переход.',
   apps = { 'com.example.app' },
   permissions = { 'screen', 'actions', 'input' },
@@ -844,7 +895,7 @@ print('TeamTalk: фокус на первый сервер, версия 1.0 з�
    числа, true/false, вложенные таблицы. Никаких вызовов функций внутри.
 2. В manifest есть id, name, version, author, minApiVersion, testedApiVersion.
    minApiVersion — по реально используемым функциям; testedApiVersion не ниже
-   minApiVersion (актуальная версия API — 8).
+   minApiVersion (актуальная версия API — 10).
 3. Все функции, которые использует скрипт, есть в справочнике.
 4. В правилах и запросах только поля из справочника; часть текста или
    описания ищется через textContains (поля contentDescriptionContains нет).
