@@ -8,7 +8,7 @@ SANDFLY. НАБОР ДЛЯ НАПИСАНИЯ СКРИПТОВ В ЛЮБОМ Ч�
 всегда идёт раздел «ПРАВИЛА ДЛЯ МОДЕЛИ», затем справочник API.
 
 Справочник в разделе 2 сверен с официальным docs/scripting.md (API v10, ветка
-master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 20 декабря
+master): github.com/aaron-gh/SandFly -> docs/scripting.md. Проверено 30 декабря
 2026. Версии 2–10 только добавляют к версии 1: старый код не ломается. Если этот
 файл расходится с официальным — прав официальный.
 
@@ -340,7 +340,8 @@ url, headers, body, json(), text()}` (network); `sf.translate(text, {from, to})`
 `media(key)`, `controls/get/set(name, value)` (writes need `system`).
 `sf.commands.run('NEXT')`, `sf.commands.list()`; `sf.macros.run(file, values, opts)`
 (`opts.ifNoneRunning = true` leaves a running macro alone, API 8),
-`sf.macros.stop()`.
+`sf.macros.stop()`. A macro needs the permissions of its steps: a test of the
+value `item` needs `screen`, a test of the value `clipboard` needs `clipboard`.
 
 ## Rules (no code, cheapest way to fix an app)
 

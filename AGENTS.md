@@ -3,7 +3,8 @@
 ## What this repo is
 - Standalone SandFly scripts (Android screen reader), one `.lua` file per app. Lua 5.4 run via LuaJava.
 - No build, test, lint, package manager, or CI. Verification is by reading the code; scripts cannot run off-device.
-- References: `sandfly-chat-pack.txt` (condensed API v8 + rules + skeleton + checklist) and `README.md` (per-script Russian descriptions). Upstream truth: `github.com/aaron-gh/SandFly` -> `docs/scripting.md` (API v8, branch `master`).
+- References: `sandfly-chat-pack.txt` (condensed API v10 + rules + skeleton + checklist) and `README.md` (per-script Russian descriptions). Upstream truth: `github.com/aaron-gh/SandFly` -> `docs/scripting.md` (API v10, branch `master`).
+- Workflow and the API freshness procedure live in the project skill `sandfly-api` (`.opencode/skills/sandfly-api/SKILL.md`). Load it at the start of a session.
 
 ## Update and publish rules (easy to get wrong)
 - SandFly uses this repo as a script source and checks once a day **by file name**. Never rename `Slonobass *.lua` files and keep each manifest `id` unchanged: the same `id` replaces the installed script, a new name/id duplicates it.
@@ -25,12 +26,10 @@
 - A script is disabled after 5 errors per minute. Every important lookup needs a fallback path.
 - `minApiVersion` varies per script (some target API 1–2; see README "Требования"). Do not bump to 6 without checking which APIs the script actually uses.
 
-## Keeping the API reference fresh (automatic, every 3 days)
-- Source: `https://raw.githubusercontent.com/aaron-gh/SandFly/master/docs/scripting.md` (branch `master`, not `main`). Condensed Russian copy: `sandfly-chat-pack.txt`.
-- At the start of a session (first task), check `%LOCALAPPDATA%\sandfly-api\last-check.txt`. If it is missing or its date is 3+ days old:
-  1. Download the source to a temp file; compute SHA256.
-  2. Compare with `%LOCALAPPDATA%\sandfly-api\synced.sha256`.
-  3. If the hash differs (or the file is missing), read the whole doc, update `sandfly-chat-pack.txt` (section 2 and API version references) in Russian, and write the new hash to `synced.sha256`.
-  4. Write today's date (`YYYY-MM-DD`) to `last-check.txt`.
-- If there is no network: tell the user, leave the marker unchanged, and keep using the current `sandfly-chat-pack.txt`.
-- Known v7–v8 additions already covered: `files` permission and `sf.files`, `sf.system.shizuku()`, command settings (`type = 'command'`), `overKeyboard`, windows in an activity (`activity = true`).
+## Keeping the API reference fresh (every 3 days)
+- Follow the `sandfly-api` skill. Quick run:
+  `powershell -NoProfile -ExecutionPolicy Bypass -File .opencode/skills/sandfly-api/scripts/sync-api.ps1`
+  — it checks `%LOCALAPPDATA%\sandfly-api\last-check.txt`, downloads the official doc, compares SHA256 and reports `SKIP` / `FRESH` / `CHANGED` / `OFFLINE`.
+- If `CHANGED`: read the downloaded doc, update `sandfly-chat-pack.txt` (section 2 and API/date references) in Russian, then run the script with `-MarkSynced`.
+- If `OFFLINE`: tell the user, leave the marker unchanged, keep using the current `sandfly-chat-pack.txt`.
+- Source: `https://raw.githubusercontent.com/aaron-gh/SandFly/master/docs/scripting.md` (branch `master`, not `main`).
